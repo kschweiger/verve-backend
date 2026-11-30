@@ -12,7 +12,7 @@ dependencies = [
   "boto3-stubs[s3]==1.44.9",
   "celery==5.7.0",
   "click==8.5.1",
-  "fastapi[standard]==0.163.1",
+  "fastapi[standard]==0.165.0",
   "geo-track-analyzer==3.1.1",
   "geoalchemy2==0.21.0",
   "gevent==26.9.0",
