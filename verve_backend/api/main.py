@@ -14,6 +14,7 @@ from verve_backend.api.routes import (
     highlights,
     location,
     login,
+    measurements,
     media,
     resolver,
     statistics,
@@ -42,6 +43,7 @@ api_router.include_router(highlights.router)
 api_router.include_router(location.router)
 api_router.include_router(tag.router)
 api_router.include_router(strength_training.router)
+api_router.include_router(measurements.router)
 
 if settings.ENVIRONMENT == "local":
     # api_router.include_router(private.router)

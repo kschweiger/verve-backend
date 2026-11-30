@@ -20,3 +20,4 @@ class Tag(StrEnum):
     STATISTICS = auto()
     COLLECTION = auto()
     STRENGTH_TRAINING = auto()
+    MEASUREMENTS = auto()

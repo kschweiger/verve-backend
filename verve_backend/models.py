@@ -569,14 +569,7 @@ class MeasurementBase(SQLModel):
 
 
 class PersonalMetricMeasurementBase(MeasurementBase):
-    kind: PersonalMetricKind = Field(
-        nullable=False,
-        sa_type=types.Enum(
-            PersonalMetricKind,
-            native_enum=False,
-            values_callable=lambda enum: [v.value for v in enum],
-        ),
-    )
+    kind: PersonalMetricKind
     value: PositiveMetricValue
 
 
@@ -603,9 +596,6 @@ class PersonalMetricMeasurement(PersonalMetricMeasurementBase, table=True):
     )
 
     __table_args__ = (
-        CheckConstraint(
-            "kind IN ('body_weight', 'cycling_ftp')", name="ck_personal_metric_kind"
-        ),
         CheckConstraint(
             "value > 0 AND value < 'Infinity'::float8", name="ck_personal_metric_value"
         ),
