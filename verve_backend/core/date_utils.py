@@ -1,5 +1,27 @@
 from datetime import UTC, date, datetime, timedelta
+from typing import Annotated
 from zoneinfo import ZoneInfo
+
+from pydantic import AfterValidator, AwareDatetime, BeforeValidator
+
+
+def _parse_timestamp(value: object) -> datetime:
+    if isinstance(value, str):
+        return datetime.fromisoformat(value)
+    if isinstance(value, datetime):
+        return value
+    raise ValueError("Timestamps must be datetime strings or datetime values")
+
+
+def _normalize_timestamp_to_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as exc:
+        raise ValueError("Timestamp cannot be represented in UTC") from exc
+
+
+OffsetTimestamp = Annotated[AwareDatetime, BeforeValidator(_parse_timestamp)]
+UtcTimestamp = Annotated[OffsetTimestamp, AfterValidator(_normalize_timestamp_to_utc)]
 
 
 def to_utc_with_default_timezone(value: datetime, timezone: ZoneInfo) -> datetime:

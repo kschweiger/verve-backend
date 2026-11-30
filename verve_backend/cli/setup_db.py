@@ -82,6 +82,8 @@ LOCATION_TYPES = {
 
 
 RSL_TABLES = [
+    ("personal_metric_measurement", "personal_metric_measurements"),
+    ("exercise_weight_measurement", "exercise_weight_measurements"),
     ("exercise_plan", "exercise_plans"),
     ("exercise_plan_entry", "exercise_plan_entries"),
     ("activity_exercise_plan", "activity_exercise_plans"),
