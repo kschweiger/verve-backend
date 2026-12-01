@@ -27,7 +27,6 @@ def test_measurement_write_lifecycle(
         initial = {
             "exercise_id": active_exercise_id,
             value_field: value,
-            "repetitions": 5,
         }
 
     response = client.post(
@@ -63,14 +62,9 @@ def test_measurement_write_lifecycle(
     assert response.json()["measured_at"] == "2026-11-30T09:00:00Z"
 
     patch: dict[str, int | None] = {value_field: value + 5}
-    if resource == "exercise_weights":
-        assert response.json()["repetitions"] == 5
-        patch["repetitions"] = None
     response = client.patch(item_path, headers=owner, json=patch)
     assert response.status_code == 200
     assert response.json()[value_field] == value + 5
-    if resource == "exercise_weights":
-        assert response.json()["repetitions"] is None
 
     response = client.delete(item_path, headers=owner)
     assert response.status_code == 204
@@ -100,7 +94,7 @@ def test_exercise_weight_rejects_unknown_exercise_on_create_or_change(
     )
     assert response.status_code == 404
 
-    response = client.patch(item_path, headers=headers, json={"repetitions": 8})
+    response = client.patch(item_path, headers=headers, json={"weight": 50})
     assert response.status_code == 200
     assert response.json()["exercise_id"] == active_exercise_id
     assert response.json()["weight"] == 50
@@ -159,3 +153,180 @@ def test_exercise_weight_can_keep_but_cannot_select_an_inactive_exercise(
     finally:
         exercise.is_active = True
         db.commit()
+
+
+def test_measurement_history_and_overview_follow_manual_changes(
+    client: TestClient, temp_user_token: str, user2_token: str
+) -> None:
+    owner = {"Authorization": f"Bearer {temp_user_token}"}
+    other = {"Authorization": f"Bearer {user2_token}"}
+    path = "/measurements/personal_metrics"
+    older = client.post(
+        path,
+        headers=owner,
+        json={
+            "kind": "body_weight",
+            "value": 70,
+            "measured_at": "2026-01-01T10:00:00+01:00",
+        },
+    ).json()
+    newer = client.post(
+        path,
+        headers=owner,
+        json={
+            "kind": "body_weight",
+            "value": 72,
+            "measured_at": "2026-01-02T09:00:00Z",
+        },
+    ).json()
+    client.post(
+        path,
+        headers=other,
+        json={
+            "kind": "body_weight",
+            "value": 90,
+            "measured_at": "2026-01-03T09:00:00Z",
+        },
+    )
+    history = client.get(
+        "/measurements/history", headers=owner, params={"kind": "body_weight"}
+    )
+    assert history.status_code == 200
+    assert [point["value"] for point in history.json()["data"]] == [70, 72]
+    assert history.json()["data"][0]["measured_at"] == "2026-01-01T09:00:00Z"
+    overview = client.get("/measurements/overview", headers=owner)
+    assert overview.status_code == 200
+    assert overview.json()["data"][0]["latest"]["measurement_id"] == newer["id"]
+    client.delete(f"{path}/{newer['id']}", headers=owner)
+    assert (
+        client.get("/measurements/overview", headers=owner).json()["data"][0]["latest"][
+            "measurement_id"
+        ]
+        == older["id"]
+    )
+
+
+def test_exercise_history_combines_snapshots_and_manual_measurements(
+    client: TestClient,
+    db: Session,
+    temp_user_token: str,
+    temp_user_id: UUID,
+    user2_token: str,
+    active_exercise_id: str,
+) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from verve_backend.models import Activity
+
+    activity = Activity(
+        user_id=temp_user_id,
+        timezone="Europe/Berlin",
+        start=datetime(2026, 1, 1, 9, tzinfo=timezone.utc),
+        duration=timedelta(hours=1),
+        distance=None,
+        type_id=1,
+        sub_type_id=None,
+        name="Strength",
+    )
+    db.add(activity)
+    db.commit()
+    activity_id = str(activity.id)
+    headers = {"Authorization": f"Bearer {temp_user_token}"}
+    params = {"kind": "exercise_weight", "exercise_id": active_exercise_id}
+    template = client.post(
+        "/strength_training/exercise_plans",
+        headers=headers,
+        json={
+            "name": "Measurements test",
+            "entries": [
+                {"exercise_id": active_exercise_id, "weight": weight}
+                for weight in (None, 0, 40, 50)
+            ],
+        },
+    )
+    assert template.status_code == 201
+    result = client.get("/measurements/history", headers=headers, params=params)
+    assert result.status_code == 200
+    assert result.json()["data"] == []
+
+    activity_plan_path = f"/strength_training/activity_exercise_plans/{activity_id}"
+    snapshot = client.post(
+        activity_plan_path, headers=headers, params={"plan_id": template.json()["id"]}
+    )
+    assert snapshot.status_code == 201
+    heaviest = next(
+        entry for entry in snapshot.json()["entries"] if entry["weight"] == 50
+    )
+    manual = client.post(
+        "/measurements/exercise_weights",
+        headers=headers,
+        json={
+            "exercise_id": active_exercise_id,
+            "weight": 0,
+            "measured_at": "2026-01-01T10:00:00+01:00",
+        },
+    )
+    assert manual.status_code == 201
+    manual_id = manual.json()["id"]
+    result = client.get("/measurements/history", headers=headers, params=params)
+    assert result.status_code == 200
+    points = result.json()["data"]
+    assert [(p["source"], p["value"]) for p in points] == [
+        ("activity", 50),
+        ("manual", 0),
+    ]
+    assert points[0]["activity_id"] == activity_id
+    assert points[1]["measurement_id"] == manual_id
+    assert all(p["measured_at"] == "2026-01-01T09:00:00Z" for p in points)
+    overview = client.get("/measurements/overview", headers=headers).json()["data"]
+    assert overview[0]["latest"]["measurement_id"] == manual_id
+
+    other = {"Authorization": f"Bearer {user2_token}"}
+    result = client.get("/measurements/history", headers=other, params=params)
+    assert result.status_code == 200
+    for point in result.json()["data"]:
+        assert point["activity_id"] != activity_id
+        assert point["measurement_id"] != manual_id
+    result = client.get("/measurements/overview", headers=other)
+    assert result.status_code == 200
+    for item in result.json()["data"]:
+        assert item["latest"]["activity_id"] != activity_id
+        assert item["latest"]["measurement_id"] != manual_id
+
+    result = client.patch(
+        f"{activity_plan_path}/entry",
+        headers=headers,
+        json={"entry_id": heaviest["id"], "weight": 30},
+    )
+    assert result.status_code == 200
+    result = client.get("/measurements/history", headers=headers, params=params)
+    assert [point["value"] for point in result.json()["data"]] == [40, 0]
+
+    assert client.delete(activity_plan_path, headers=headers).status_code == 204
+    result = client.get("/measurements/history", headers=headers, params=params)
+    assert [point["measurement_id"] for point in result.json()["data"]] == [manual_id]
+
+
+@pytest.mark.parametrize("kind", ["exercise_weight", "body_weight"])
+def test_history_rejects_mismatched_exercise_parameter(
+    client: TestClient, user1_token: str, active_exercise_id: str, kind: str
+) -> None:
+    params = {"kind": kind}
+    if kind == "body_weight":
+        params["exercise_id"] = active_exercise_id
+    response = client.get(
+        "/measurements/history",
+        headers={"Authorization": f"Bearer {user1_token}"},
+        params=params,
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "exercise_id"]
+
+
+def test_history_rejects_unknown_exercise(client: TestClient, user1_token: str) -> None:
+    response = client.get(
+        "/measurements/history",
+        headers={"Authorization": f"Bearer {user1_token}"},
+        params={"kind": "exercise_weight", "exercise_id": str(uuid4())},
+    )
+    assert response.status_code == 404

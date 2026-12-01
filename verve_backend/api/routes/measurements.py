@@ -1,8 +1,12 @@
-from typing import Any
+import importlib.resources
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from sqlmodel import Session
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlmodel import Session, col, select
 from starlette.status import (
     HTTP_201_CREATED,
     HTTP_204_NO_CONTENT,
@@ -13,12 +17,15 @@ from starlette.status import (
 from verve_backend.api.common.responses import HTTPErrorResponse
 from verve_backend.api.definitions import Tag
 from verve_backend.api.deps import UserSession
+from verve_backend.core.date_utils import UtcTimestamp
 from verve_backend.models import (
     Exercise,
     ExerciseWeightMeasurement,
     ExerciseWeightMeasurementCreate,
     ExerciseWeightMeasurementPublic,
     ExerciseWeightMeasurementUpdate,
+    ListResponse,
+    PersonalMetricKind,
     PersonalMetricMeasurement,
     PersonalMetricMeasurementCreate,
     PersonalMetricMeasurementPublic,
@@ -46,7 +53,7 @@ def _update_fields(
 ) -> dict[str, Any]:
     fields = data.model_dump(exclude_unset=True)
     for field, value in fields.items():
-        if value is None and field != "repetitions":
+        if value is None:
             raise HTTPException(
                 status_code=HTTP_400_BAD_REQUEST,
                 detail=f"{field} cannot be set to null",
@@ -60,6 +67,131 @@ def _require_active_exercise(session: Session, exercise_id: UUID) -> None:
         raise HTTPException(
             status_code=HTTP_404_NOT_FOUND, detail="Exercise not found or unavailable"
         )
+
+
+MeasurementKind = PersonalMetricKind | Literal["exercise_weight"]
+
+
+class MeasurementPoint(BaseModel):
+    measured_at: UtcTimestamp
+    value: float
+    source: Literal["manual", "activity"]
+    measurement_id: UUID | None = None
+    activity_id: UUID | None = None
+
+
+class MeasurementOverviewItem(BaseModel):
+    kind: MeasurementKind
+    exercise_id: UUID | None = None
+    latest: MeasurementPoint
+
+
+def _exercise_points(
+    session: Session, user_id: str, exercise_id: UUID | None, *, latest_only: bool
+) -> list[tuple[UUID, MeasurementPoint]]:
+    query = (
+        importlib.resources.files("verve_backend.queries")
+        .joinpath("exercise_weight_measurements.sql")
+        .read_text(encoding="utf-8")
+    )
+    rows = (
+        session.connection()
+        .execute(
+            text(query),
+            {
+                "user_id": UUID(user_id),
+                "exercise_id": exercise_id,
+                "latest_only": latest_only,
+            },
+        )
+        .mappings()
+    )
+    return [(row["exercise_id"], MeasurementPoint.model_validate(row)) for row in rows]
+
+
+def _personal_point(measurement: PersonalMetricMeasurement) -> MeasurementPoint:
+    return MeasurementPoint(
+        measured_at=measurement.measured_at,
+        value=measurement.value,
+        source="manual",
+        measurement_id=measurement.id,
+    )
+
+
+@router.get("/overview")
+def measurement_overview(
+    user_session: UserSession,
+) -> ListResponse[MeasurementOverviewItem]:
+    user_id, session = user_session
+    items: list[MeasurementOverviewItem] = []
+    for kind in PersonalMetricKind:
+        measurement = session.exec(
+            select(PersonalMetricMeasurement)
+            .where(PersonalMetricMeasurement.kind == kind)
+            .order_by(
+                col(PersonalMetricMeasurement.measured_at).desc(),
+                col(PersonalMetricMeasurement.id).desc(),
+            )
+            .limit(1)
+        ).first()
+        if measurement is not None:
+            items.append(
+                MeasurementOverviewItem(
+                    kind=kind,
+                    latest=_personal_point(measurement),
+                )
+            )
+    items.extend(
+        MeasurementOverviewItem(
+            kind="exercise_weight", exercise_id=exercise_id, latest=point
+        )
+        for exercise_id, point in _exercise_points(
+            session, user_id, None, latest_only=True
+        )
+    )
+    return ListResponse(data=items)
+
+
+@router.get("/history", responses={404: _EXERCISE_NOT_FOUND})
+def measurement_history(
+    user_session: UserSession, kind: MeasurementKind, exercise_id: UUID | None = None
+) -> ListResponse[MeasurementPoint]:
+    user_id, session = user_session
+    if (kind == "exercise_weight") != (exercise_id is not None):
+        raise RequestValidationError(
+            [
+                {
+                    "type": "missing" if exercise_id is None else "value_error",
+                    "loc": ("query", "exercise_id"),
+                    "msg": "exercise_id is required only for exercise_weight",
+                    "input": exercise_id,
+                }
+            ]
+        )
+    if exercise_id is not None:
+        if session.get(Exercise, exercise_id) is None:
+            raise HTTPException(
+                status_code=HTTP_404_NOT_FOUND, detail="Exercise not found"
+            )
+        return ListResponse(
+            data=[
+                point
+                for _, point in _exercise_points(
+                    session, user_id, exercise_id, latest_only=False
+                )
+            ]
+        )
+    measurements = session.exec(
+        select(PersonalMetricMeasurement)
+        .where(PersonalMetricMeasurement.kind == PersonalMetricKind(kind))
+        .order_by(
+            col(PersonalMetricMeasurement.measured_at),
+            col(PersonalMetricMeasurement.id),
+        )
+    ).all()
+    return ListResponse(
+        data=[_personal_point(measurement) for measurement in measurements]
+    )
 
 
 @router.post("/personal_metrics", status_code=HTTP_201_CREATED)

@@ -498,6 +498,8 @@ class ActivityCorePublic(ActivityCore):
 class Activity(ActivityBase, table=True):
     __tablename__: str = "activities"
 
+    start: datetime = Field(sa_type=types.DateTime(timezone=True), nullable=False)
+
     timezone: TimeZoneName = Field(
         nullable=False, description="Activity display IANA timezone"
     )
@@ -554,7 +556,6 @@ class Activity(ActivityBase, table=True):
 
 PositiveMetricValue = Annotated[float, PydanticField(gt=0, allow_inf_nan=False)]
 ExerciseWeight = Annotated[float, PydanticField(ge=0, allow_inf_nan=False)]
-MeasurementRepetitions = Annotated[int, PydanticField(gt=0, le=2_147_483_647)]
 
 
 class PersonalMetricKind(StrEnum):
@@ -608,7 +609,6 @@ class ExerciseWeightMeasurementBase(MeasurementBase):
         foreign_key="exercises.id", nullable=False, ondelete="RESTRICT"
     )
     weight: ExerciseWeight
-    repetitions: MeasurementRepetitions | None = None
 
 
 class ExerciseWeightMeasurementCreate(ExerciseWeightMeasurementBase):
@@ -619,12 +619,10 @@ class ExerciseWeightMeasurementUpdate(BaseModel):
     measured_at: UtcTimestamp | None = None
     exercise_id: uuid.UUID | None = None
     weight: ExerciseWeight | None = None
-    repetitions: MeasurementRepetitions | None = None
 
 
 class ExerciseWeightMeasurementPublic(ExerciseWeightMeasurementBase):
     id: uuid.UUID
-    repetitions: MeasurementRepetitions | None = Field()
 
 
 class ExerciseWeightMeasurement(ExerciseWeightMeasurementBase, table=True):
@@ -640,7 +638,6 @@ class ExerciseWeightMeasurement(ExerciseWeightMeasurementBase, table=True):
             "weight >= 0 AND weight < 'Infinity'::float8",
             name="ck_exercise_weight_value",
         ),
-        CheckConstraint("repetitions > 0", name="ck_exercise_weight_repetitions"),
         Index(
             "ix_exercise_weight_user_exercise_time",
             "user_id",

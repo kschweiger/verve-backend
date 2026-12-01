@@ -53,14 +53,11 @@ def test_personal_metric_rejects_invalid_values(value) -> None:
         )
 
 
-def test_weight_accepts_zero_and_nullable_repetitions() -> None:
+def test_weight_accepts_zero() -> None:
     measurement = ExerciseWeightMeasurementCreate.model_validate(
         {"measured_at": "2026-01-01T12:00:00Z", "exercise_id": uuid4(), "weight": 0}
     )
     assert measurement.weight == 0
-    assert ExerciseWeightMeasurementUpdate(repetitions=None).model_dump(
-        exclude_unset=True
-    ) == {"repetitions": None}
 
 
 @pytest.mark.parametrize(
@@ -88,7 +85,6 @@ def test_database_constraints_and_exercise_reference(db: Session) -> None:
         exercise_id=exercise.id,
         measured_at=datetime.now(timezone.utc),
         weight=0,
-        repetitions=1,
     )
     db.add(measurement)
     db.flush()
@@ -245,7 +241,7 @@ def test_account_deletion_cascades_to_both_measurement_tables(db: Session) -> No
         (
             ExerciseWeightMeasurementCreate,
             ExerciseWeightMeasurementPublic,
-            {"measured_at", "exercise_id", "weight", "repetitions"},
+            {"measured_at", "exercise_id", "weight"},
         ),
     ],
 )
