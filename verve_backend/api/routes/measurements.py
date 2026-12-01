@@ -1,8 +1,9 @@
 import importlib.resources
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -17,13 +18,15 @@ from starlette.status import (
 from verve_backend.api.common.responses import HTTPErrorResponse
 from verve_backend.api.definitions import Tag
 from verve_backend.api.deps import UserSession
-from verve_backend.core.date_utils import UtcTimestamp
+from verve_backend.core.date_utils import UtcTimestamp, get_local_period_utc_bounds
 from verve_backend.models import (
+    DictResponse,
     Exercise,
     ExerciseWeightMeasurement,
     ExerciseWeightMeasurementCreate,
     ExerciseWeightMeasurementPublic,
     ExerciseWeightMeasurementUpdate,
+    HighlightTimeScope,
     ListResponse,
     PersonalMetricKind,
     PersonalMetricMeasurement,
@@ -82,6 +85,14 @@ class MeasurementPoint(BaseModel):
     activity_id: UUID | None = None
 
 
+class MeasurementRecord(MeasurementPoint):
+    metric: MeasurementKind
+    rank: int
+    scope: HighlightTimeScope
+    year: int | None = None
+    exercise_id: UUID | None = None
+
+
 class MeasurementOverviewItem(BaseModel):
     kind: MeasurementKind
     exercise_id: UUID | None = None
@@ -124,6 +135,75 @@ def _personal_point(measurement: PersonalMetricMeasurement) -> MeasurementPoint:
         source="manual",
         measurement_id=measurement.id,
     )
+
+
+def measurement_records(
+    user_session: UserSession,
+    year: Annotated[int | None, Query(ge=2000, le=9998)] = None,
+) -> DictResponse[MeasurementKind, list[MeasurementRecord]]:
+    user_id, session = user_session
+    settings = session.get(UserSettings, UUID(user_id))
+    assert settings is not None
+    start_at = end_at = None
+    scope = HighlightTimeScope.LIFETIME
+    if year is not None:
+        start_at, end_at = get_local_period_utc_bounds(
+            year, None, ZoneInfo(settings.timezone)
+        )
+        scope = HighlightTimeScope.YEARLY
+
+    results: dict[MeasurementKind, list[MeasurementRecord]] = {}
+    for kind in PersonalMetricKind:
+        stmt = select(PersonalMetricMeasurement).where(
+            PersonalMetricMeasurement.kind == kind
+        )
+        if start_at is not None and end_at is not None:
+            stmt = stmt.where(
+                col(PersonalMetricMeasurement.measured_at) >= start_at,
+                col(PersonalMetricMeasurement.measured_at) < end_at,
+            )
+        value = col(PersonalMetricMeasurement.value)
+        direction = getattr(settings.personal_metric_directions, kind.value)
+        stmt = stmt.order_by(
+            value.asc() if direction == ValueDirection.LOWER else value.desc(),
+            col(PersonalMetricMeasurement.measured_at).desc(),
+            col(PersonalMetricMeasurement.id).desc(),
+        ).limit(3)
+        measurements = session.exec(stmt).all()
+        if measurements:
+            results[kind] = [
+                MeasurementRecord(
+                    **_personal_point(measurement).model_dump(),
+                    metric=kind,
+                    rank=rank,
+                    scope=scope,
+                    year=year,
+                )
+                for rank, measurement in enumerate(measurements, 1)
+            ]
+
+    query = (
+        importlib.resources.files("verve_backend.queries")
+        .joinpath("exercise_weight_records.sql")
+        .read_text(encoding="utf-8")
+    )
+    rows = (
+        session.connection()
+        .execute(
+            text(query),
+            {"user_id": UUID(user_id), "start_at": start_at, "end_at": end_at},
+        )
+        .mappings()
+    )
+    exercise_records = [
+        MeasurementRecord.model_validate(
+            {**row, "metric": "exercise_weight", "scope": scope, "year": year}
+        )
+        for row in rows
+    ]
+    if exercise_records:
+        results["exercise_weight"] = exercise_records
+    return DictResponse(data=results)
 
 
 @router.get("/overview")

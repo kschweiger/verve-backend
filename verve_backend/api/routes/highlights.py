@@ -7,6 +7,7 @@ from sqlmodel import select
 
 from verve_backend.api.definitions import Tag
 from verve_backend.api.deps import UserSession
+from verve_backend.api.routes.measurements import measurement_records
 from verve_backend.highlights.utils import get_public_highlight
 from verve_backend.models import (
     Activity,
@@ -22,6 +23,7 @@ router = APIRouter(
     prefix="/highlights",
     tags=[Tag.ACTIVITY, Tag.HIGHLIGHTS],
 )
+router.add_api_route("/measurements", measurement_records, methods=["GET"])
 
 
 @router.get("/activity/{id}", response_model=ListResponse[ActivityHighlightPublic])
