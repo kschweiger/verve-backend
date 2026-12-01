@@ -130,13 +130,17 @@ def test_reconcile_identity_roles_activation_and_groups(catalog_db, source) -> N
         select(MuscleGroup).where(MuscleGroup.code == "test_legs")
     ).one()
     identity, group_id = exercise.id, group.id
+    assert exercise.weight_direction == "higher"
     assert {g.code for g in session.exec(select(MuscleGroup)).all()} == {
         "test_legs",
         "test_empty",
     }
     raw = document()
     raw["exercises"][0].update(
-        is_active=False, primary_muscles=["test_core"], secondary_muscles=[]
+        is_active=False,
+        weight_direction="lower",
+        primary_muscles=["test_core"],
+        secondary_muscles=[],
     )
     raw["muscle_groups"][0]["muscles"] = ["test_core"]
     raw["muscle_groups"][1]["muscles"] = ["test_core"]
@@ -146,6 +150,7 @@ def test_reconcile_identity_roles_activation_and_groups(catalog_db, source) -> N
     exercise = session.get(Exercise, identity)
     assert exercise is not None
     assert not exercise.is_active
+    assert exercise.weight_direction == "lower"
     assert {(link.muscle.code, link.role.value) for link in exercise.muscle_links} == {
         ("test_core", "primary")
     }

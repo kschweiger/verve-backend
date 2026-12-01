@@ -30,6 +30,8 @@ from verve_backend.models import (
     PersonalMetricMeasurementCreate,
     PersonalMetricMeasurementPublic,
     PersonalMetricMeasurementUpdate,
+    UserSettings,
+    ValueDirection,
 )
 
 router = APIRouter(prefix="/measurements", tags=[Tag.MEASUREMENTS])
@@ -83,7 +85,13 @@ class MeasurementPoint(BaseModel):
 class MeasurementOverviewItem(BaseModel):
     kind: MeasurementKind
     exercise_id: UUID | None = None
+    direction: ValueDirection
     latest: MeasurementPoint
+
+
+class MeasurementHistory(BaseModel):
+    direction: ValueDirection
+    data: list[MeasurementPoint]
 
 
 def _exercise_points(
@@ -123,6 +131,8 @@ def measurement_overview(
     user_session: UserSession,
 ) -> ListResponse[MeasurementOverviewItem]:
     user_id, session = user_session
+    settings = session.get(UserSettings, UUID(user_id))
+    assert settings is not None
     items: list[MeasurementOverviewItem] = []
     for kind in PersonalMetricKind:
         measurement = session.exec(
@@ -138,16 +148,24 @@ def measurement_overview(
             items.append(
                 MeasurementOverviewItem(
                     kind=kind,
+                    direction=getattr(settings.personal_metric_directions, kind.value),
                     latest=_personal_point(measurement),
                 )
             )
+    exercise_points = _exercise_points(session, user_id, None, latest_only=True)
+    exercise_ids = [exercise_id for exercise_id, _ in exercise_points]
+    exercises = session.exec(
+        select(Exercise).where(col(Exercise.id).in_(exercise_ids))
+    ).all()
+    directions = {exercise.id: exercise.weight_direction for exercise in exercises}
     items.extend(
         MeasurementOverviewItem(
-            kind="exercise_weight", exercise_id=exercise_id, latest=point
+            kind="exercise_weight",
+            exercise_id=exercise_id,
+            direction=directions[exercise_id],
+            latest=point,
         )
-        for exercise_id, point in _exercise_points(
-            session, user_id, None, latest_only=True
-        )
+        for exercise_id, point in exercise_points
     )
     return ListResponse(data=items)
 
@@ -155,7 +173,7 @@ def measurement_overview(
 @router.get("/history", responses={404: _EXERCISE_NOT_FOUND})
 def measurement_history(
     user_session: UserSession, kind: MeasurementKind, exercise_id: UUID | None = None
-) -> ListResponse[MeasurementPoint]:
+) -> MeasurementHistory:
     user_id, session = user_session
     if (kind == "exercise_weight") != (exercise_id is not None):
         raise RequestValidationError(
@@ -169,29 +187,49 @@ def measurement_history(
             ]
         )
     if exercise_id is not None:
-        if session.get(Exercise, exercise_id) is None:
+        exercise = session.get(Exercise, exercise_id)
+        if exercise is None:
             raise HTTPException(
                 status_code=HTTP_404_NOT_FOUND, detail="Exercise not found"
             )
-        return ListResponse(
+        return MeasurementHistory(
+            direction=exercise.weight_direction,
             data=[
                 point
                 for _, point in _exercise_points(
                     session, user_id, exercise_id, latest_only=False
                 )
-            ]
+            ],
         )
+    personal_kind = PersonalMetricKind(kind)
+    settings = session.get(UserSettings, UUID(user_id))
+    assert settings is not None
     measurements = session.exec(
         select(PersonalMetricMeasurement)
-        .where(PersonalMetricMeasurement.kind == PersonalMetricKind(kind))
+        .where(PersonalMetricMeasurement.kind == personal_kind)
         .order_by(
             col(PersonalMetricMeasurement.measured_at),
             col(PersonalMetricMeasurement.id),
         )
     ).all()
-    return ListResponse(
-        data=[_personal_point(measurement) for measurement in measurements]
+    return MeasurementHistory(
+        direction=getattr(settings.personal_metric_directions, personal_kind.value),
+        data=[_personal_point(measurement) for measurement in measurements],
     )
+
+
+@router.patch("/personal_metrics/{kind}/direction", status_code=HTTP_204_NO_CONTENT)
+def update_personal_metric_direction(
+    user_session: UserSession, kind: PersonalMetricKind, direction: ValueDirection
+) -> None:
+    user_id, session = user_session
+    settings = session.get(UserSettings, UUID(user_id), with_for_update=True)
+    assert settings is not None
+    settings.personal_metric_directions = (
+        settings.personal_metric_directions.model_copy(update={kind.value: direction})
+    )
+    session.add(settings)
+    session.commit()
 
 
 @router.post("/personal_metrics", status_code=HTTP_201_CREATED)

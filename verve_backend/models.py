@@ -72,6 +72,11 @@ class PydanticJSON(types.TypeDecorator):
 CatalogString = Annotated[str, StringConstraints(min_length=1, pattern=r"[^ ]")]
 
 
+class ValueDirection(StrEnum):
+    LOWER = "lower"
+    HIGHER = "higher"
+
+
 class ExerciseMuscleRole(StrEnum):
     PRIMARY = "primary"
     SECONDARY = "secondary"
@@ -99,6 +104,11 @@ class ExerciseBase(SQLModel):
     )
     is_active: bool = Field(
         description="Whether the exercise is available for selection."
+    )
+    weight_direction: ValueDirection = Field(
+        default=ValueDirection.HIGHER,
+        nullable=False,
+        description="Whether higher or lower recorded weight represents progress.",
     )
 
 
@@ -561,6 +571,11 @@ ExerciseWeight = Annotated[float, PydanticField(ge=0, allow_inf_nan=False)]
 class PersonalMetricKind(StrEnum):
     BODY_WEIGHT = "body_weight"
     CYCLING_FTP = "cycling_ftp"
+
+
+class PersonalMetricDirections(BaseModel):
+    body_weight: ValueDirection = ValueDirection.LOWER
+    cycling_ftp: ValueDirection = ValueDirection.HIGHER
 
 
 class MeasurementBase(SQLModel):
@@ -1251,6 +1266,10 @@ class UserSettingsBase(SQLModel):
     records_settings: RecordsSettings = Field(
         sa_column=Column(PydanticJSON(RecordsSettings)),
         default_factory=lambda: RecordsSettings().model_dump(mode="json"),
+    )
+    personal_metric_directions: PersonalMetricDirections = Field(
+        default_factory=PersonalMetricDirections,
+        sa_column=Column(PydanticJSON(PersonalMetricDirections), nullable=False),
     )
     timezone: TimeZoneName = Field(
         default="Europe/Berlin", description="IANA timezone name"

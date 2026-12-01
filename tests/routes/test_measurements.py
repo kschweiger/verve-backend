@@ -1,10 +1,24 @@
+from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlmodel import Session, col, select
 
-from verve_backend.models import Exercise
+from verve_backend.models import Exercise, ValueDirection
+
+
+@pytest.fixture
+def lower_weight_direction(db: Session, active_exercise_id: str) -> Iterator[None]:
+    exercise = db.get(Exercise, UUID(active_exercise_id))
+    assert exercise is not None
+    original_direction = exercise.weight_direction
+    exercise.weight_direction = ValueDirection.LOWER
+    db.commit()
+    yield
+    exercise.weight_direction = original_direction
+    db.commit()
 
 
 @pytest.mark.parametrize("resource", ["personal_metrics", "exercise_weights"])
@@ -192,10 +206,12 @@ def test_measurement_history_and_overview_follow_manual_changes(
         "/measurements/history", headers=owner, params={"kind": "body_weight"}
     )
     assert history.status_code == 200
+    assert history.json()["direction"] == "lower"
     assert [point["value"] for point in history.json()["data"]] == [70, 72]
     assert history.json()["data"][0]["measured_at"] == "2026-01-01T09:00:00Z"
     overview = client.get("/measurements/overview", headers=owner)
     assert overview.status_code == 200
+    assert overview.json()["data"][0]["direction"] == "lower"
     assert overview.json()["data"][0]["latest"]["measurement_id"] == newer["id"]
     client.delete(f"{path}/{newer['id']}", headers=owner)
     assert (
@@ -213,6 +229,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     temp_user_id: UUID,
     user2_token: str,
     active_exercise_id: str,
+    lower_weight_direction: None,
 ) -> None:
     from datetime import datetime, timedelta, timezone
 
@@ -248,6 +265,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     result = client.get("/measurements/history", headers=headers, params=params)
     assert result.status_code == 200
     assert result.json()["data"] == []
+    assert result.json()["direction"] == "lower"
 
     activity_plan_path = f"/strength_training/activity_exercise_plans/{activity_id}"
     snapshot = client.post(
@@ -270,6 +288,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     manual_id = manual.json()["id"]
     result = client.get("/measurements/history", headers=headers, params=params)
     assert result.status_code == 200
+    assert result.json()["direction"] == "lower"
     points = result.json()["data"]
     assert [(p["source"], p["value"]) for p in points] == [
         ("activity", 50),
@@ -280,6 +299,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     assert all(p["measured_at"] == "2026-01-01T09:00:00Z" for p in points)
     overview = client.get("/measurements/overview", headers=headers).json()["data"]
     assert overview[0]["latest"]["measurement_id"] == manual_id
+    assert overview[0]["direction"] == "lower"
 
     other = {"Authorization": f"Bearer {user2_token}"}
     result = client.get("/measurements/history", headers=other, params=params)
@@ -305,6 +325,98 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     assert client.delete(activity_plan_path, headers=headers).status_code == 204
     result = client.get("/measurements/history", headers=headers, params=params)
     assert [point["measurement_id"] for point in result.json()["data"]] == [manual_id]
+
+
+def test_personal_directions_are_independent_and_user_scoped(
+    client: TestClient,
+    db: Session,
+    temp_user_token: str,
+    temp_user_id: UUID,
+    user2_token: str,
+) -> None:
+    owner = {"Authorization": f"Bearer {temp_user_token}"}
+    other = {"Authorization": f"Bearer {user2_token}"}
+    settings_path = "/users/me/settings"
+    defaults = {"body_weight": "lower", "cycling_ftp": "higher"}
+    stored = (
+        db.connection()
+        .execute(
+            text(
+                "SELECT personal_metric_directions FROM user_settings "
+                "WHERE user_id = :user_id"
+            ),
+            {"user_id": temp_user_id},
+        )
+        .scalar_one()
+    )
+    assert stored == defaults
+    assert (
+        client.get(settings_path, headers=owner).json()["settings"][
+            "personal_metric_directions"
+        ]
+        == defaults
+    )
+    for kind, default in defaults.items():
+        result = client.get(
+            "/measurements/history", headers=owner, params={"kind": kind}
+        )
+        assert result.json() == {"direction": default, "data": []}
+
+    for kind, direction in (("body_weight", "higher"), ("cycling_ftp", "lower")):
+        response = client.patch(
+            f"/measurements/personal_metrics/{kind}/direction",
+            headers=owner,
+            params={"direction": direction},
+        )
+        assert response.status_code == 204
+        assert response.content == b""
+        result = client.get(
+            "/measurements/history", headers=owner, params={"kind": kind}
+        )
+        assert result.json()["direction"] == direction
+        assert (
+            client.get(
+                "/measurements/history", headers=other, params={"kind": kind}
+            ).json()["direction"]
+            != direction
+        )
+        response = client.post(
+            "/measurements/personal_metrics",
+            headers=owner,
+            json={"kind": kind, "value": 70, "measured_at": "2026-01-01T09:00:00Z"},
+        )
+        assert response.status_code == 201
+
+    assert client.get(settings_path, headers=owner).json()["settings"][
+        "personal_metric_directions"
+    ] == {"body_weight": "higher", "cycling_ftp": "lower"}
+    overview = client.get("/measurements/overview", headers=owner).json()["data"]
+    assert {item["kind"]: item["direction"] for item in overview} == {
+        "body_weight": "higher",
+        "cycling_ftp": "lower",
+    }
+    assert (
+        client.get(settings_path, headers=other).json()["settings"][
+            "personal_metric_directions"
+        ]
+        == defaults
+    )
+
+
+def test_personal_direction_rejects_an_invalid_value(
+    client: TestClient, temp_user_token: str
+) -> None:
+    headers = {"Authorization": f"Bearer {temp_user_token}"}
+    response = client.patch(
+        "/measurements/personal_metrics/body_weight/direction",
+        headers=headers,
+        params={"direction": "neutral"},
+    )
+    assert response.status_code == 422
+    history = client.get(
+        "/measurements/history", headers=headers, params={"kind": "body_weight"}
+    )
+    assert history.json()["direction"] == "lower"
 
 
 @pytest.mark.parametrize("kind", ["exercise_weight", "body_weight"])

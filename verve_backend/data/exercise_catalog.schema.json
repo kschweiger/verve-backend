@@ -130,6 +130,12 @@
           "default": true,
           "description": "Omission means true. Set false to retain a retired exercise explicitly."
         },
+        "weight_direction": {
+          "type": "string",
+          "enum": ["higher", "lower"],
+          "default": "higher",
+          "description": "Direction indicating progress in recorded weight."
+        },
         "primary_muscles": {
           "$ref": "#/$defs/code_list",
           "description": "Complete primary assignment set. Each code must exist in muscles and must not also occur in secondary_muscles. May be empty."

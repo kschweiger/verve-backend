@@ -14,7 +14,7 @@ from verve_backend.core.exercise_catalog_data import load_catalog
 from verve_backend.models import ExerciseCatalogSyncState
 
 LOCK_ID = 74823391012
-SYNC_VERSION = 1
+SYNC_VERSION = 2
 
 
 @click.command()
