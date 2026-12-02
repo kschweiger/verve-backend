@@ -60,13 +60,18 @@ def sync_catalog(
         links = exercise_links.get(exercise.id, {}) if exercise else {}
         desired = {muscles[code].id: role for code, role in item.muscles.items()}
         if exercise is None:
-            exercise = Exercise(code=item.code, is_active=item.is_active)
+            exercise = Exercise(
+                code=item.code,
+                is_active=item.is_active,
+                weight_direction=item.weight_direction,
+            )
             result.created += 1
             if not dry_run:
                 session.add(exercise)
                 session.flush()
         elif (
             exercise.is_active != item.is_active
+            or exercise.weight_direction != item.weight_direction
             or {key: link.role for key, link in links.items()} != desired
         ):
             result.updated += 1
@@ -77,6 +82,7 @@ def sync_catalog(
         if dry_run:
             continue
         exercise.is_active = item.is_active
+        exercise.weight_direction = item.weight_direction
         for muscle_id, link in links.items():
             if muscle_id not in desired:
                 session.delete(link)

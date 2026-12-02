@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from verve_backend.models import ExerciseMuscleRole
+from verve_backend.models import ExerciseMuscleRole, ValueDirection
 
 Code = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")]
 Nonempty = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
@@ -37,6 +37,9 @@ class UpstreamInput(CatalogInputModel):
 class ExerciseInput(CatalogInputModel):
     code: Code
     is_active: bool = True
+    weight_direction: ValueDirection = Field(
+        default=ValueDirection.HIGHER, strict=False
+    )
     primary_muscles: list[Code]
     secondary_muscles: list[Code]
     upstream_id: Nonempty | None = None
@@ -88,6 +91,7 @@ class CatalogInput(CatalogInputModel):
 class CatalogExercise:
     code: str
     is_active: bool
+    weight_direction: ValueDirection
     muscles: dict[str, ExerciseMuscleRole]
 
 
@@ -166,6 +170,7 @@ def load_catalog(input_path: Path | None = None) -> CatalogSnapshot:
         exercises[code] = CatalogExercise(
             code=code,
             is_active=exercise.is_active,
+            weight_direction=exercise.weight_direction,
             muscles={
                 **dict.fromkeys(exercise.primary_muscles, ExerciseMuscleRole.PRIMARY),
                 **dict.fromkeys(

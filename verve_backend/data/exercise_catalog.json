@@ -338,6 +338,7 @@
     {
       "code": "pull_up_assisted_machine_kneeling",
       "is_active": true,
+      "weight_direction": "lower",
       "primary_muscles": [
         "latissimus_dorsi"
       ],
@@ -616,6 +617,7 @@
     {
       "code": "dip_assisted_machine_kneeling",
       "is_active": true,
+      "weight_direction": "lower",
       "primary_muscles": [
         "triceps_brachii"
       ],

@@ -20,7 +20,20 @@ def test_catalog_returns_active_exercises_and_matching_detail(
     assert len(exercises) == len(active_codes)
     assert all(e["is_active"] for e in exercises)
     exercise = next(e for e in exercises if e["code"] == "chest_press_machine")
-    assert set(exercise) == {"id", "code", "name", "is_active", "muscles"}
+    assert set(exercise) == {
+        "id",
+        "code",
+        "name",
+        "is_active",
+        "weight_direction",
+        "muscles",
+    }
+    assert exercise["weight_direction"] == "higher"
+    assisted = next(
+        e for e in exercises if e["code"] == "dip_assisted_machine_kneeling"
+    )
+    assert assisted["weight_direction"] == "lower"
+    assert client.get(f"{PATH}/{assisted['id']}", headers=headers).json() == assisted
     assert {m["role"] for m in exercise["muscles"]} == {"primary", "secondary"}
     assert all(
         set(m) == {"id", "code", "name", "role", "muscle_groups"}
@@ -78,6 +91,11 @@ def test_catalog_errors_and_openapi(client: TestClient, user1_token: str) -> Non
         == "#/components/schemas/ExerciseMusclePublic"
     )
     muscle = components["ExerciseMusclePublic"]["properties"]
+    assert (
+        components["ExercisePublic"]["properties"]["weight_direction"]["$ref"]
+        == "#/components/schemas/ValueDirection"
+    )
+    assert set(components["ValueDirection"]["enum"]) == {"higher", "lower"}
     assert (
         muscle["muscle_groups"]["items"]["$ref"]
         == "#/components/schemas/MuscleGroupPublic"

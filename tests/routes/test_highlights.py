@@ -18,6 +18,12 @@ from verve_backend.models import (
 from verve_backend.tasks import process_activity_highlights
 
 
+def test_measurement_highlights_openapi_path(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "get" in paths["/api/v1/highlights/measurements"]
+    assert "/api/v1/measurements/records" not in paths
+
+
 def valid_activity_id(db: Session, user_id) -> UUID:
     activity = Activity(
         timezone="Europe/Berlin",

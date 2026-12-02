@@ -115,6 +115,7 @@ def _load_exercises(
             code=exercise.code,
             name=label("exercises", exercise.code),
             is_active=exercise.is_active,
+            weight_direction=exercise.weight_direction,
             muscles=[
                 ExerciseMusclePublic(
                     id=link.muscle.id,

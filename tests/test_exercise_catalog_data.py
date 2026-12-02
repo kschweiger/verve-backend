@@ -38,6 +38,7 @@ def test_load_catalog_and_canonical_hash(tmp_path) -> None:
     assert first.content_hash == second.content_hash
     assert first.catalog_code == "test_catalog"
     assert first.exercises[0].is_active
+    assert first.exercises[0].weight_direction == "higher"
     assert first.exercises[0].muscles == {
         "quadriceps": "primary",
         "test_core": "secondary",
@@ -133,6 +134,12 @@ def test_bundle_and_locale_coverage(monkeypatch, tmp_path) -> None:
         schema, format_checker=Draft202012Validator.FORMAT_CHECKER
     ).validate(json.loads(resources.joinpath("exercise_catalog.json").read_text()))
     catalog = load_catalog()
+    assert {
+        item.code for item in catalog.exercises if item.weight_direction == "lower"
+    } == {
+        "pull_up_assisted_machine_kneeling",
+        "dip_assisted_machine_kneeling",
+    }
     for language in ("en", "de"):
         labels = json.loads(
             files("verve_backend.locales").joinpath(f"{language}.json").read_text()
@@ -155,6 +162,10 @@ def test_bundle_and_locale_coverage(monkeypatch, tmp_path) -> None:
         pytest.param(None, "upstream", None, id="null-upstream"),
         pytest.param("exercises", "upstream_id", None, id="null-upstream-id"),
         pytest.param("exercises", "is_active", 1, id="integer-activation"),
+        pytest.param("exercises", "weight_direction", None, id="null-direction"),
+        pytest.param(
+            "exercises", "weight_direction", "sideways", id="invalid-direction"
+        ),
         pytest.param(
             "exercises",
             "primary_muscles",

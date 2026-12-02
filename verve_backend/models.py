@@ -7,6 +7,7 @@ from typing import Annotated, Any, Generic, Optional, TypeVar
 import sqlalchemy.types as types
 from geoalchemy2 import Geography, Geometry
 from pydantic import (
+    MISSING,
     AfterValidator,
     BaseModel,
     EmailStr,
@@ -27,6 +28,7 @@ from sqlmodel import (
     text,
 )
 
+from verve_backend.core.date_utils import UtcTimestamp
 from verve_backend.enums import GoalAggregation, GoalType, TemporalType
 
 T = TypeVar("T", bound=int | float)
@@ -71,6 +73,11 @@ class PydanticJSON(types.TypeDecorator):
 CatalogString = Annotated[str, StringConstraints(min_length=1, pattern=r"[^ ]")]
 
 
+class ValueDirection(StrEnum):
+    LOWER = "lower"
+    HIGHER = "higher"
+
+
 class ExerciseMuscleRole(StrEnum):
     PRIMARY = "primary"
     SECONDARY = "secondary"
@@ -98,6 +105,11 @@ class ExerciseBase(SQLModel):
     )
     is_active: bool = Field(
         description="Whether the exercise is available for selection."
+    )
+    weight_direction: ValueDirection = Field(
+        default=ValueDirection.HIGHER,
+        nullable=False,
+        description="Whether higher or lower recorded weight represents progress.",
     )
 
 
@@ -497,6 +509,8 @@ class ActivityCorePublic(ActivityCore):
 class Activity(ActivityBase, table=True):
     __tablename__: str = "activities"
 
+    start: datetime = Field(sa_type=types.DateTime(timezone=True), nullable=False)
+
     timezone: TimeZoneName = Field(
         nullable=False, description="Activity display IANA timezone"
     )
@@ -549,6 +563,104 @@ class Activity(ActivityBase, table=True):
     )
 
     __table_args__ = (UniqueConstraint("id", "user_id", name="uix_activities_id_user"),)
+
+
+PositiveMetricValue = Annotated[float, PydanticField(gt=0, allow_inf_nan=False)]
+ExerciseWeight = Annotated[float, PydanticField(ge=0, allow_inf_nan=False)]
+
+
+class PersonalMetricKind(StrEnum):
+    BODY_WEIGHT = "body_weight"
+    CYCLING_FTP = "cycling_ftp"
+
+
+class PersonalMetricDirections(BaseModel):
+    body_weight: ValueDirection = ValueDirection.LOWER
+    cycling_ftp: ValueDirection = ValueDirection.HIGHER
+
+
+class MeasurementBase(SQLModel):
+    measured_at: UtcTimestamp = Field(
+        sa_type=types.DateTime(timezone=True), nullable=False
+    )
+
+
+class PersonalMetricMeasurementBase(MeasurementBase):
+    kind: PersonalMetricKind
+    value: PositiveMetricValue
+
+
+class PersonalMetricMeasurementCreate(PersonalMetricMeasurementBase):
+    pass
+
+
+class PersonalMetricMeasurementUpdate(BaseModel):
+    measured_at: UtcTimestamp | MISSING = MISSING
+    kind: PersonalMetricKind | MISSING = MISSING
+    value: PositiveMetricValue | MISSING = MISSING
+
+
+class PersonalMetricMeasurementPublic(PersonalMetricMeasurementBase):
+    id: uuid.UUID
+
+
+class PersonalMetricMeasurement(PersonalMetricMeasurementBase, table=True):
+    __tablename__: str = "personal_metric_measurements"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(
+        foreign_key="users.id", nullable=False, ondelete="CASCADE"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "value > 0 AND value < 'Infinity'::float8", name="ck_personal_metric_value"
+        ),
+        Index("ix_personal_metric_user_kind_time", "user_id", "kind", "measured_at"),
+    )
+
+
+class ExerciseWeightMeasurementBase(MeasurementBase):
+    exercise_id: uuid.UUID = Field(
+        foreign_key="exercises.id", nullable=False, ondelete="RESTRICT"
+    )
+    weight: ExerciseWeight
+
+
+class ExerciseWeightMeasurementCreate(ExerciseWeightMeasurementBase):
+    pass
+
+
+class ExerciseWeightMeasurementUpdate(BaseModel):
+    measured_at: UtcTimestamp | MISSING = MISSING
+    exercise_id: uuid.UUID | MISSING = MISSING
+    weight: ExerciseWeight | MISSING = MISSING
+
+
+class ExerciseWeightMeasurementPublic(ExerciseWeightMeasurementBase):
+    id: uuid.UUID
+
+
+class ExerciseWeightMeasurement(ExerciseWeightMeasurementBase, table=True):
+    __tablename__: str = "exercise_weight_measurements"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(
+        foreign_key="users.id", nullable=False, ondelete="CASCADE"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "weight >= 0 AND weight < 'Infinity'::float8",
+            name="ck_exercise_weight_value",
+        ),
+        Index(
+            "ix_exercise_weight_user_exercise_time",
+            "user_id",
+            "exercise_id",
+            "measured_at",
+        ),
+    )
 
 
 ExercisePlanEntryWeight = Annotated[
@@ -1155,6 +1267,10 @@ class UserSettingsBase(SQLModel):
     records_settings: RecordsSettings = Field(
         sa_column=Column(PydanticJSON(RecordsSettings)),
         default_factory=lambda: RecordsSettings().model_dump(mode="json"),
+    )
+    personal_metric_directions: PersonalMetricDirections = Field(
+        default_factory=PersonalMetricDirections,
+        sa_column=Column(PydanticJSON(PersonalMetricDirections), nullable=False),
     )
     timezone: TimeZoneName = Field(
         default="Europe/Berlin", description="IANA timezone name"

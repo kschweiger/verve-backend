@@ -60,6 +60,10 @@ the JSON Schema annotation does not insert the value. Retain retired exercises
 explicitly with `is_active: false`, including their labels. Omitting an entry does
 not request a database deletion. Never reuse a retired code for a new exercise.
 
+`weight_direction` is optional and defaults to `higher`. Use `lower` for
+exercises where reducing the recorded weight represents progress, such as
+assisted machine exercises. Synchronization updates this value for existing codes.
+
 Each agreed equipment/execution variant gets a separate exercise code. There is
 no equipment field or exercise-family model in this format; the localized name
 identifies the variant.
@@ -154,6 +158,7 @@ into database name columns.
 | Content checksum | `ExerciseCatalogSyncState.content_hash`. |
 | Sync behavior version | `ExerciseCatalogSyncState.sync_version`, maintained by the importer. |
 | Exercise `is_active` | `Exercise.is_active`, defaulting to `true`. |
+| Exercise `weight_direction` | `Exercise.weight_direction`, defaulting to `higher`. |
 | Detailed muscle code | Unique `Muscle.code`. |
 | Exercise muscle arrays | `ExerciseMuscle` rows and their roles. |
 | Group code and member codes | `MuscleGroup.code` and `MuscleGroupMember` links. |
