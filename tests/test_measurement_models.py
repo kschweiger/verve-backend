@@ -63,15 +63,18 @@ def test_weight_accepts_zero() -> None:
 @pytest.mark.parametrize(
     ("model", "field"),
     [
+        (PersonalMetricMeasurementUpdate, "measured_at"),
+        (PersonalMetricMeasurementUpdate, "kind"),
         (PersonalMetricMeasurementUpdate, "value"),
+        (ExerciseWeightMeasurementUpdate, "measured_at"),
+        (ExerciseWeightMeasurementUpdate, "exercise_id"),
         (ExerciseWeightMeasurementUpdate, "weight"),
     ],
 )
-def test_update_preserves_presence_of_explicit_null(model, field: str) -> None:
+def test_update_omits_missing_fields_and_rejects_null(model, field: str) -> None:
     assert model().model_dump(exclude_unset=True) == {}
-    assert model.model_validate({field: None}).model_dump(exclude_unset=True) == {
-        field: None
-    }
+    with pytest.raises(ValidationError):
+        model.model_validate({field: None})
 
 
 def test_database_constraints_and_exercise_reference(db: Session) -> None:

@@ -60,10 +60,16 @@ def test_measurement_write_lifecycle(
         == 404
     )
     assert client.delete(item_path, headers=other_user).status_code == 404
-    assert (
-        client.patch(item_path, headers=owner, json={value_field: None}).status_code
-        == 400
+    fields = (
+        ("measured_at", "kind", "value")
+        if resource == "personal_metrics"
+        else ("measured_at", "exercise_id", "weight")
     )
+    for field in fields:
+        assert (
+            client.patch(item_path, headers=owner, json={field: None}).status_code
+            == 422
+        )
     response = client.patch(item_path, headers=owner, json={})
     assert response.status_code == 200
     assert response.json() == created
@@ -203,7 +209,7 @@ def test_measurement_history_and_overview_follow_manual_changes(
         },
     )
     history = client.get(
-        "/measurements/history", headers=owner, params={"kind": "body_weight"}
+        "/measurements/personal_metrics/body_weight/history", headers=owner
     )
     assert history.status_code == 200
     assert history.json()["direction"] == "lower"
@@ -249,7 +255,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     db.commit()
     activity_id = str(activity.id)
     headers = {"Authorization": f"Bearer {temp_user_token}"}
-    params = {"kind": "exercise_weight", "exercise_id": active_exercise_id}
+    history_path = f"/measurements/exercise_weights/{active_exercise_id}/history"
     template = client.post(
         "/strength_training/exercise_plans",
         headers=headers,
@@ -262,7 +268,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
         },
     )
     assert template.status_code == 201
-    result = client.get("/measurements/history", headers=headers, params=params)
+    result = client.get(history_path, headers=headers)
     assert result.status_code == 200
     assert result.json()["data"] == []
     assert result.json()["direction"] == "lower"
@@ -286,7 +292,7 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
     )
     assert manual.status_code == 201
     manual_id = manual.json()["id"]
-    result = client.get("/measurements/history", headers=headers, params=params)
+    result = client.get(history_path, headers=headers)
     assert result.status_code == 200
     assert result.json()["direction"] == "lower"
     points = result.json()["data"]
@@ -295,14 +301,16 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
         ("manual", 0),
     ]
     assert points[0]["activity_id"] == activity_id
+    assert points[0]["measurement_id"] is None
     assert points[1]["measurement_id"] == manual_id
+    assert points[1]["activity_id"] is None
     assert all(p["measured_at"] == "2026-01-01T09:00:00Z" for p in points)
     overview = client.get("/measurements/overview", headers=headers).json()["data"]
     assert overview[0]["latest"]["measurement_id"] == manual_id
     assert overview[0]["direction"] == "lower"
 
     other = {"Authorization": f"Bearer {user2_token}"}
-    result = client.get("/measurements/history", headers=other, params=params)
+    result = client.get(history_path, headers=other)
     assert result.status_code == 200
     for point in result.json()["data"]:
         assert point["activity_id"] != activity_id
@@ -319,11 +327,11 @@ def test_exercise_history_combines_snapshots_and_manual_measurements(
         json={"entry_id": heaviest["id"], "weight": 30},
     )
     assert result.status_code == 200
-    result = client.get("/measurements/history", headers=headers, params=params)
+    result = client.get(history_path, headers=headers)
     assert [point["value"] for point in result.json()["data"]] == [40, 0]
 
     assert client.delete(activity_plan_path, headers=headers).status_code == 204
-    result = client.get("/measurements/history", headers=headers, params=params)
+    result = client.get(history_path, headers=headers)
     assert [point["measurement_id"] for point in result.json()["data"]] == [manual_id]
 
 
@@ -358,7 +366,7 @@ def test_personal_directions_are_independent_and_user_scoped(
     )
     for kind, default in defaults.items():
         result = client.get(
-            "/measurements/history", headers=owner, params={"kind": kind}
+            f"/measurements/personal_metrics/{kind}/history", headers=owner
         )
         assert result.json() == {"direction": default, "data": []}
 
@@ -371,12 +379,12 @@ def test_personal_directions_are_independent_and_user_scoped(
         assert response.status_code == 204
         assert response.content == b""
         result = client.get(
-            "/measurements/history", headers=owner, params={"kind": kind}
+            f"/measurements/personal_metrics/{kind}/history", headers=owner
         )
         assert result.json()["direction"] == direction
         assert (
             client.get(
-                "/measurements/history", headers=other, params={"kind": kind}
+                f"/measurements/personal_metrics/{kind}/history", headers=other
             ).json()["direction"]
             != direction
         )
@@ -414,31 +422,33 @@ def test_personal_direction_rejects_an_invalid_value(
     )
     assert response.status_code == 422
     history = client.get(
-        "/measurements/history", headers=headers, params={"kind": "body_weight"}
+        "/measurements/personal_metrics/body_weight/history", headers=headers
     )
     assert history.json()["direction"] == "lower"
 
 
-@pytest.mark.parametrize("kind", ["exercise_weight", "body_weight"])
-def test_history_rejects_mismatched_exercise_parameter(
-    client: TestClient, user1_token: str, active_exercise_id: str, kind: str
+def test_history_rejects_invalid_identifiers(
+    client: TestClient, user1_token: str
 ) -> None:
-    params = {"kind": kind}
-    if kind == "body_weight":
-        params["exercise_id"] = active_exercise_id
-    response = client.get(
-        "/measurements/history",
-        headers={"Authorization": f"Bearer {user1_token}"},
-        params=params,
+    headers = {"Authorization": f"Bearer {user1_token}"}
+    assert (
+        client.get(
+            "/measurements/personal_metrics/exercise_weight/history", headers=headers
+        ).status_code
+        == 422
     )
-    assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ["query", "exercise_id"]
+    assert (
+        client.get(
+            "/measurements/exercise_weights/invalid/history", headers=headers
+        ).status_code
+        == 422
+    )
+    assert client.get("/measurements/history", headers=headers).status_code == 404
 
 
 def test_history_rejects_unknown_exercise(client: TestClient, user1_token: str) -> None:
     response = client.get(
-        "/measurements/history",
+        f"/measurements/exercise_weights/{uuid4()}/history",
         headers={"Authorization": f"Bearer {user1_token}"},
-        params={"kind": "exercise_weight", "exercise_id": str(uuid4())},
     )
     assert response.status_code == 404

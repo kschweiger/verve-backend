@@ -7,6 +7,7 @@ from typing import Annotated, Any, Generic, Optional, TypeVar
 import sqlalchemy.types as types
 from geoalchemy2 import Geography, Geometry
 from pydantic import (
+    MISSING,
     AfterValidator,
     BaseModel,
     EmailStr,
@@ -594,9 +595,9 @@ class PersonalMetricMeasurementCreate(PersonalMetricMeasurementBase):
 
 
 class PersonalMetricMeasurementUpdate(BaseModel):
-    measured_at: UtcTimestamp | None = None
-    kind: PersonalMetricKind | None = None
-    value: PositiveMetricValue | None = None
+    measured_at: UtcTimestamp | MISSING = MISSING
+    kind: PersonalMetricKind | MISSING = MISSING
+    value: PositiveMetricValue | MISSING = MISSING
 
 
 class PersonalMetricMeasurementPublic(PersonalMetricMeasurementBase):
@@ -631,9 +632,9 @@ class ExerciseWeightMeasurementCreate(ExerciseWeightMeasurementBase):
 
 
 class ExerciseWeightMeasurementUpdate(BaseModel):
-    measured_at: UtcTimestamp | None = None
-    exercise_id: uuid.UUID | None = None
-    weight: ExerciseWeight | None = None
+    measured_at: UtcTimestamp | MISSING = MISSING
+    exercise_id: uuid.UUID | MISSING = MISSING
+    weight: ExerciseWeight | MISSING = MISSING
 
 
 class ExerciseWeightMeasurementPublic(ExerciseWeightMeasurementBase):

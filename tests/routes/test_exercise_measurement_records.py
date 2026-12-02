@@ -77,10 +77,11 @@ def test_exercise_records_use_direction_and_refresh_after_snapshot_changes(
         assert [(r["value"], r["source"], r["rank"]) for r in records] == [
             (15, "activity", 1)
         ]
+        assert records[0]["activity_id"] == str(activity.id)
+        assert records[0]["measurement_id"] is None
         history = client.get(
-            "/measurements/history",
+            f"/measurements/exercise_weights/{active_exercise_id}/history",
             headers=headers,
-            params={"kind": "exercise_weight", "exercise_id": active_exercise_id},
         )
         assert history.json()["data"][0]["value"] == 25
         other = client.get(

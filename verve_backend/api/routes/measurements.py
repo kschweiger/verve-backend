@@ -1,17 +1,15 @@
 import importlib.resources
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, TypeAdapter
 from sqlalchemy import text
 from sqlmodel import Session, col, select
 from starlette.status import (
     HTTP_201_CREATED,
     HTTP_204_NO_CONTENT,
-    HTTP_400_BAD_REQUEST,
     HTTP_404_NOT_FOUND,
 )
 
@@ -47,23 +45,6 @@ _EXERCISE_NOT_FOUND = {
     "model": HTTPErrorResponse,
     "description": "Exercise not found or unavailable",
 }
-_NULL_REQUIRED_FIELD = {
-    "model": HTTPErrorResponse,
-    "description": "Required measurement field cannot be set to null",
-}
-
-
-def _update_fields(
-    data: PersonalMetricMeasurementUpdate | ExerciseWeightMeasurementUpdate,
-) -> dict[str, Any]:
-    fields = data.model_dump(exclude_unset=True)
-    for field, value in fields.items():
-        if value is None:
-            raise HTTPException(
-                status_code=HTTP_400_BAD_REQUEST,
-                detail=f"{field} cannot be set to null",
-            )
-    return fields
 
 
 def _require_active_exercise(session: Session, exercise_id: UUID) -> None:
@@ -77,15 +58,30 @@ def _require_active_exercise(session: Session, exercise_id: UUID) -> None:
 MeasurementKind = PersonalMetricKind | Literal["exercise_weight"]
 
 
-class MeasurementPoint(BaseModel):
+class MeasurementPointBase(BaseModel):
     measured_at: UtcTimestamp
     value: float
-    source: Literal["manual", "activity"]
-    measurement_id: UUID | None = None
-    activity_id: UUID | None = None
 
 
-class MeasurementRecord(MeasurementPoint):
+class ManualMeasurementPoint(MeasurementPointBase):
+    source: Literal["manual"]
+    measurement_id: UUID
+    activity_id: None = None
+
+
+class ActivityMeasurementPoint(MeasurementPointBase):
+    source: Literal["activity"]
+    measurement_id: None = None
+    activity_id: UUID
+
+
+MeasurementPoint = Annotated[
+    ManualMeasurementPoint | ActivityMeasurementPoint, Field(discriminator="source")
+]
+_point_adapter = TypeAdapter(MeasurementPoint)
+
+
+class MeasurementRecordBase(BaseModel):
     metric: MeasurementKind
     rank: int
     scope: HighlightTimeScope
@@ -93,11 +89,38 @@ class MeasurementRecord(MeasurementPoint):
     exercise_id: UUID | None = None
 
 
-class MeasurementOverviewItem(BaseModel):
-    kind: MeasurementKind
-    exercise_id: UUID | None = None
+class ManualMeasurementRecord(ManualMeasurementPoint, MeasurementRecordBase):
+    pass
+
+
+class ActivityMeasurementRecord(ActivityMeasurementPoint, MeasurementRecordBase):
+    pass
+
+
+MeasurementRecord = Annotated[
+    ManualMeasurementRecord | ActivityMeasurementRecord, Field(discriminator="source")
+]
+_record_adapter = TypeAdapter(MeasurementRecord)
+
+
+class MeasurementOverviewBase(BaseModel):
     direction: ValueDirection
     latest: MeasurementPoint
+
+
+class PersonalMeasurementOverviewItem(MeasurementOverviewBase):
+    kind: PersonalMetricKind
+    exercise_id: None = None
+
+
+class ExerciseMeasurementOverviewItem(MeasurementOverviewBase):
+    kind: Literal["exercise_weight"]
+    exercise_id: UUID
+
+
+MeasurementOverviewItem = (
+    PersonalMeasurementOverviewItem | ExerciseMeasurementOverviewItem
+)
 
 
 class MeasurementHistory(BaseModel):
@@ -125,11 +148,11 @@ def _exercise_points(
         )
         .mappings()
     )
-    return [(row["exercise_id"], MeasurementPoint.model_validate(row)) for row in rows]
+    return [(row["exercise_id"], _point_adapter.validate_python(row)) for row in rows]
 
 
-def _personal_point(measurement: PersonalMetricMeasurement) -> MeasurementPoint:
-    return MeasurementPoint(
+def _personal_point(measurement: PersonalMetricMeasurement) -> ManualMeasurementPoint:
+    return ManualMeasurementPoint(
         measured_at=measurement.measured_at,
         value=measurement.value,
         source="manual",
@@ -172,7 +195,7 @@ def measurement_records(
         measurements = session.exec(stmt).all()
         if measurements:
             results[kind] = [
-                MeasurementRecord(
+                ManualMeasurementRecord(
                     **_personal_point(measurement).model_dump(),
                     metric=kind,
                     rank=rank,
@@ -196,7 +219,7 @@ def measurement_records(
         .mappings()
     )
     exercise_records = [
-        MeasurementRecord.model_validate(
+        _record_adapter.validate_python(
             {**row, "metric": "exercise_weight", "scope": scope, "year": year}
         )
         for row in rows
@@ -226,7 +249,7 @@ def measurement_overview(
         ).first()
         if measurement is not None:
             items.append(
-                MeasurementOverviewItem(
+                PersonalMeasurementOverviewItem(
                     kind=kind,
                     direction=getattr(settings.personal_metric_directions, kind.value),
                     latest=_personal_point(measurement),
@@ -239,7 +262,7 @@ def measurement_overview(
     ).all()
     directions = {exercise.id: exercise.weight_direction for exercise in exercises}
     items.extend(
-        MeasurementOverviewItem(
+        ExerciseMeasurementOverviewItem(
             kind="exercise_weight",
             exercise_id=exercise_id,
             direction=directions[exercise_id],
@@ -250,50 +273,44 @@ def measurement_overview(
     return ListResponse(data=items)
 
 
-@router.get("/history", responses={404: _EXERCISE_NOT_FOUND})
-def measurement_history(
-    user_session: UserSession, kind: MeasurementKind, exercise_id: UUID | None = None
+@router.get(
+    "/exercise_weights/{exercise_id}/history", responses={404: _EXERCISE_NOT_FOUND}
+)
+def exercise_weight_history(
+    user_session: UserSession, exercise_id: UUID
 ) -> MeasurementHistory:
     user_id, session = user_session
-    if (kind == "exercise_weight") != (exercise_id is not None):
-        raise RequestValidationError(
-            [
-                {
-                    "type": "missing" if exercise_id is None else "value_error",
-                    "loc": ("query", "exercise_id"),
-                    "msg": "exercise_id is required only for exercise_weight",
-                    "input": exercise_id,
-                }
-            ]
-        )
-    if exercise_id is not None:
-        exercise = session.get(Exercise, exercise_id)
-        if exercise is None:
-            raise HTTPException(
-                status_code=HTTP_404_NOT_FOUND, detail="Exercise not found"
+    exercise = session.get(Exercise, exercise_id)
+    if exercise is None:
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Exercise not found")
+    return MeasurementHistory(
+        direction=exercise.weight_direction,
+        data=[
+            point
+            for _, point in _exercise_points(
+                session, user_id, exercise_id, latest_only=False
             )
-        return MeasurementHistory(
-            direction=exercise.weight_direction,
-            data=[
-                point
-                for _, point in _exercise_points(
-                    session, user_id, exercise_id, latest_only=False
-                )
-            ],
-        )
-    personal_kind = PersonalMetricKind(kind)
+        ],
+    )
+
+
+@router.get("/personal_metrics/{kind}/history")
+def personal_metric_history(
+    user_session: UserSession, kind: PersonalMetricKind
+) -> MeasurementHistory:
+    user_id, session = user_session
     settings = session.get(UserSettings, UUID(user_id))
     assert settings is not None
     measurements = session.exec(
         select(PersonalMetricMeasurement)
-        .where(PersonalMetricMeasurement.kind == personal_kind)
+        .where(PersonalMetricMeasurement.kind == kind)
         .order_by(
             col(PersonalMetricMeasurement.measured_at),
             col(PersonalMetricMeasurement.id),
         )
     ).all()
     return MeasurementHistory(
-        direction=getattr(settings.personal_metric_directions, personal_kind.value),
+        direction=getattr(settings.personal_metric_directions, kind.value),
         data=[_personal_point(measurement) for measurement in measurements],
     )
 
@@ -328,7 +345,7 @@ def create_personal_metric_measurement(
 
 @router.patch(
     "/personal_metrics/{measurement_id}",
-    responses={400: _NULL_REQUIRED_FIELD, 404: _MEASUREMENT_NOT_FOUND},
+    responses={404: _MEASUREMENT_NOT_FOUND},
 )
 def update_personal_metric_measurement(
     user_session: UserSession,
@@ -344,7 +361,7 @@ def update_personal_metric_measurement(
             status_code=HTTP_404_NOT_FOUND, detail="Measurement not found"
         )
 
-    measurement.sqlmodel_update(_update_fields(data))
+    measurement.sqlmodel_update(data.model_dump(exclude_unset=True))
     result = PersonalMetricMeasurementPublic.model_validate(measurement)
     session.commit()
     return result
@@ -392,7 +409,6 @@ def create_exercise_weight_measurement(
 @router.patch(
     "/exercise_weights/{measurement_id}",
     responses={
-        400: _NULL_REQUIRED_FIELD,
         404: {
             "model": HTTPErrorResponse,
             "description": "Measurement or exercise not found",
@@ -413,9 +429,9 @@ def update_exercise_weight_measurement(
             status_code=HTTP_404_NOT_FOUND, detail="Measurement not found"
         )
 
-    fields = _update_fields(data)
-    if data.exercise_id is not None and data.exercise_id != measurement.exercise_id:
-        _require_active_exercise(session, data.exercise_id)
+    fields = data.model_dump(exclude_unset=True)
+    if "exercise_id" in fields and fields["exercise_id"] != measurement.exercise_id:
+        _require_active_exercise(session, fields["exercise_id"])
     measurement.sqlmodel_update(fields)
     result = ExerciseWeightMeasurementPublic.model_validate(measurement)
     session.commit()
