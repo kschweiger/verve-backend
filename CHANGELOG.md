@@ -1,4 +1,12 @@
 <!-- insertion marker -->
+<a name="2.5.0"></a>
+
+## [2.5.0](https://github.com/kschweiger/verve-backend/compare/2.4.0...2.5.0) (2026-12-02)
+
+### Features
+
+- add personal and exercise measurements (#298) ([16ffe74](https://github.com/kschweiger/verve-backend/commit/16ffe74e1237ff8bd74551961847c1063a90b77d))
+
 <a name="2.4.0"></a>
 
 ## [2.4.0](https://github.com/kschweiger/verve-backend/compare/2.3.0...2.4.0) (2026-11-24)
