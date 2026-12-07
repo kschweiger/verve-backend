@@ -1,4 +1,8 @@
 <!-- insertion marker -->
+<a name="2.5.1"></a>
+
+## [2.5.1](https://github.com/kschweiger/verve-backend/compare/2.5.0...2.5.1) (2026-12-07)
+
 <a name="2.5.0"></a>
 
 ## [2.5.0](https://github.com/kschweiger/verve-backend/compare/2.4.0...2.5.0) (2026-12-02)
