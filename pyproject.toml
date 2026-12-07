@@ -83,7 +83,7 @@ dev = [
   "plotly>=7.2.0",
   "rich>=15.0.0",
   "seaborn>=0.13.2",
-  "ty>=0.0.113",
+  "ty>=0.0.114",
   { include-group = "test" },
 ]
 test = [
