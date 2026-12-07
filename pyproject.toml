@@ -9,7 +9,7 @@ dependencies = [
   "alembic==1.20.1",
   "bcrypt==4.3.0",
   "boto3==1.44.15",
-  "boto3-stubs[s3]==1.44.13",
+  "boto3-stubs[s3]==1.44.15",
   "celery==5.7.0",
   "click==8.5.1",
   "fastapi[standard]==0.165.0",
