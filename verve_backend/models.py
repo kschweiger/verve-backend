@@ -488,6 +488,7 @@ class ActivityBase(ActivityCore):
 
 class ActivityCreate(ActivityBase):
     name: str | None  # ty: ignore[invalid-attribute-override]
+    description: str | None = None
 
 
 class ActivityPublic(ActivityBase):
@@ -496,6 +497,10 @@ class ActivityPublic(ActivityBase):
     created_at: datetime
 
     tags: list["ActivityTagPublic"]
+
+
+class ActivityDetailPublic(ActivityPublic):
+    description: str | None = None
 
 
 class ActivityCorePublic(ActivityCore):
@@ -509,6 +514,7 @@ class ActivityCorePublic(ActivityCore):
 class Activity(ActivityBase, table=True):
     __tablename__: str = "activities"
 
+    description: str | None = Field(default=None, sa_type=types.Text, nullable=True)
     start: datetime = Field(sa_type=types.DateTime(timezone=True), nullable=False)
 
     timezone: TimeZoneName = Field(

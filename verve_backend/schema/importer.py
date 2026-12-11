@@ -113,6 +113,7 @@ def convert_verve_file_to_activity(
         timezone=timezone.key,
         created_at=datetime.now(UTC),
         name=data.properties.name,
+        description=data.properties.description,
         type_id=_type_id,
         sub_type_id=_sub_type_id,
         start=to_utc_with_default_timezone(data.properties.start_time, timezone),

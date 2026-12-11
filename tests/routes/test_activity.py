@@ -30,6 +30,64 @@ from verve_backend.models import (
 )
 
 
+def test_activity_description_lifecycle(
+    client: TestClient,
+    temp_user_token: str,
+    user2_token: str,
+) -> None:
+    headers = {"Authorization": f"Bearer {temp_user_token}"}
+    description = "# Bergtour 🏔️\n\n" + "- Über den Grat **weiter**\n" * 100
+    created = client.post(
+        "/activity/",
+        headers=headers,
+        json={
+            "start": "2025-01-01T10:00:00Z",
+            "duration": "PT30M",
+            "distance": 1.0,
+            "type_id": 1,
+            "sub_type_id": None,
+            "name": "Bergtour",
+            "description": description,
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["description"] == description
+    path = f"/activity/{created.json()['id']}"
+
+    other_headers = {"Authorization": f"Bearer {user2_token}"}
+    assert client.get(path, headers=other_headers).status_code == 404
+    assert (
+        client.patch(
+            path, headers=other_headers, json={"description": "Unberechtigt"}
+        ).status_code
+        == 404
+    )
+
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["description"] == description
+
+    listing = client.get("/activity/", headers=headers)
+    assert listing.status_code == 200, listing.text
+    item = next(
+        row for row in listing.json()["data"] if row["id"] == created.json()["id"]
+    )
+    assert "description" not in item
+
+    replacement = "## Nachtrag\n\nSchnee am Gipfel"
+    for patch, expected in (
+        ({"description": replacement}, replacement),
+        ({"name": "Umbenannt"}, replacement),
+        ({"description": None}, None),
+    ):
+        updated = client.patch(path, headers=headers, json=patch)
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["description"] == expected
+        detail = client.get(path, headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["description"] == expected
+
+
 def test_get_activities(client: TestClient, user1_token: str) -> None:
     response = client.get(
         "/activity",
@@ -45,6 +103,7 @@ def test_get_activities(client: TestClient, user1_token: str) -> None:
         headers={"Authorization": f"Bearer {user1_token}"},
     )
     assert response.status_code == 200
+    assert response.json()["description"] is None
 
 
 @pytest.mark.parametrize(

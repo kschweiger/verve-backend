@@ -123,6 +123,51 @@ def read_source(file_name: str) -> tuple[bytes, dict[str, Any]]:
     return content, json.loads(content)
 
 
+@pytest.mark.parametrize("upload_path", UPLOAD_PATHS)
+def test_verve_description_survives_export_and_reimport(
+    upload_client: TestClient,
+    temp_user_id: UUID,
+    temp_user_token: str,
+    upload_path: str,
+) -> None:
+    from verve_backend.tasks import reprocess_stored_track
+
+    _, source = read_source("running_cadence.json")
+    original_description = "# Ausfahrt\n\n**Schöner** Rückenwind."
+    source["properties"]["description"] = original_description
+    headers = {"Authorization": f"Bearer {temp_user_token}"}
+    imported = upload_client.post(
+        upload_path,
+        headers=headers,
+        files={"file": ("activity.json", json.dumps(source), "application/json")},
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["description"] == original_description
+    activity_id = imported.json()["id"]
+
+    edited_description = "## Nachtrag\n\n- Café am Ende"
+    edited = upload_client.patch(
+        f"/activity/{activity_id}",
+        headers=headers,
+        json={"description": edited_description},
+    )
+    assert edited.status_code == 200, edited.text
+
+    result = reprocess_stored_track(activity_id=UUID(activity_id), user_id=temp_user_id)
+    assert result["error"] is None, result
+    exported = upload_client.get(f"/activity/{activity_id}/export", headers=headers)
+    assert exported.status_code == 200, exported.text
+    assert exported.json()["properties"]["description"] == edited_description
+
+    reimported = upload_client.post(
+        "/activity/import/",
+        headers=headers,
+        files={"file": ("export.json", exported.content, "application/json")},
+    )
+    assert reimported.status_code == 200, reimported.text
+    assert reimported.json()["description"] == edited_description
+
+
 @pytest.mark.parametrize(
     "file_name", ["swimming_fractional_details.json", "swimming_summary_only.json"]
 )
@@ -724,6 +769,7 @@ def test_verve_file_upload_preserves_samples_and_applies_statistics(
     assert_activity(db, activity, file_name)
     assert_source_bytes(db, object_store, activity, file_name)
     assert activity.name == source["properties"]["name"]
+    assert response.json()["description"] is None
 
 
 @pytest.mark.parametrize("file_name", VALID_FILES)

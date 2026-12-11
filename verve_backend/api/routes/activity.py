@@ -46,6 +46,7 @@ from verve_backend.models import (
     ActivitiesPublic,
     Activity,
     ActivityCreate,
+    ActivityDetailPublic,
     ActivityPublic,
     ActivitySubType,
     ActivityTag,
@@ -82,6 +83,7 @@ class ActivityUpdate(BaseModel):
     sub_type_id: int | None = None
     meta_data: dict | None = None
     name: str | None = None
+    description: str | None = None
     duration: datetime.timedelta | None = None
     moving_duration: datetime.timedelta | None = None
     distance: float | None = None
@@ -92,7 +94,7 @@ router = APIRouter(prefix="/activity", tags=[Tag.ACTIVITY])
 logger = structlog.getLogger(__name__)
 
 
-@router.get("/{id}", response_model=ActivityPublic)
+@router.get("/{id}", response_model=ActivityDetailPublic)
 def read_activity(user_session: UserSession, id: uuid.UUID) -> Any:
     _, session = user_session
     activity = session.get(Activity, id)
@@ -102,7 +104,7 @@ def read_activity(user_session: UserSession, id: uuid.UUID) -> Any:
     return activity
 
 
-@router.patch("/{id}", response_model=ActivityPublic)
+@router.patch("/{id}", response_model=ActivityDetailPublic)
 def update_activity(
     user_session: UserSession,
     id: uuid.UUID,
@@ -552,7 +554,7 @@ def get_activities(
     )
 
 
-@router.post("/", response_model=ActivityPublic)
+@router.post("/", response_model=ActivityDetailPublic)
 def create_activity(
     *,
     user_session: UserSession,
@@ -686,7 +688,7 @@ def _import_verve_file(
     return activity
 
 
-@router.post("/auto/", response_model=ActivityPublic)
+@router.post("/auto/", response_model=ActivityDetailPublic)
 def create_auto_activity(
     *,
     user_session: UserSession,
@@ -821,7 +823,7 @@ def create_auto_activity(
     return activity
 
 
-@router.post("/import/", response_model=ActivityPublic)
+@router.post("/import/", response_model=ActivityDetailPublic)
 def import_verve_file(
     *,
     user_session: UserSession,
