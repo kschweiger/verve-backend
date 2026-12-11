@@ -147,6 +147,7 @@ def _cast(session: Session, activity_id: UUID) -> VerveFeature:
     props = VerveProperties(
         timezone=activity.timezone,
         name=activity.name,
+        description=activity.description,
         activity_type=_type_name.name,
         activity_sub_type=_sub_type.name if _sub_type else None,
         start_time=activity.start,
