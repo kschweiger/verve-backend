@@ -1,4 +1,12 @@
 <!-- insertion marker -->
+<a name="2.6.0"></a>
+
+## [2.6.0](https://github.com/kschweiger/verve-backend/compare/2.5.1...2.6.0) (2026-12-12)
+
+### Features
+
+- **activity:** add optional descriptions (#309) ([1da29df](https://github.com/kschweiger/verve-backend/commit/1da29dfeba163f56d002d3f80cc094b10664f300))
+
 <a name="2.5.1"></a>
 
 ## [2.5.1](https://github.com/kschweiger/verve-backend/compare/2.5.0...2.5.1) (2026-12-07)

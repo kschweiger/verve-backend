@@ -2378,7 +2378,7 @@ wheels = [
 
 [[package]]
 name = "verve-backend"
-version = "2.5.1"
+version = "2.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
