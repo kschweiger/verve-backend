@@ -7,6 +7,7 @@ import structlog
 from sqlmodel import Session, select
 
 from verve_backend import crud
+from verve_backend.api.common.locale import get_activity_name
 from verve_backend.api.common.track import parse_track
 from verve_backend.api.common.utils import apply_verve_activity_data
 from verve_backend.core.date_utils import to_utc_with_default_timezone
@@ -53,6 +54,7 @@ def convert_verve_file_to_activity(
     overwrite_type_id: int | None = None,
     overwrite_sub_type_id: int | None = None,
     timezone_name: str | None = None,
+    locale: str | None = None,
 ) -> Activity:
     logger.debug("Starting verve file conversion")
     match crud.get_by_name(
@@ -108,11 +110,22 @@ def convert_verve_file_to_activity(
     if isinstance(meta_data, KnownMetaDataEnvelope):
         meta_data = meta_data.to_core_meta_data(timezone).model_dump(mode="json")
 
+    if data.properties.generator == "VerveExporteriOS" and locale:
+        first_point_time = track.track.segments[0].points[0].time
+        assert first_point_time is not None
+        name = get_activity_name(
+            activity_type.name.lower().replace(" ", "_"),
+            first_point_time.astimezone(timezone),
+            locale,
+        )
+    else:
+        name = data.properties.name
+
     activity = Activity(
         user_id=user_id,
         timezone=timezone.key,
         created_at=datetime.now(UTC),
-        name=data.properties.name,
+        name=name,
         description=data.properties.description,
         type_id=_type_id,
         sub_type_id=_sub_type_id,
