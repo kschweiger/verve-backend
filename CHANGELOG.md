@@ -1,4 +1,12 @@
 <!-- insertion marker -->
+<a name="2.6.1"></a>
+
+## [2.6.1](https://github.com/kschweiger/verve-backend/compare/2.6.0...2.6.1) (2026-12-13)
+
+### Code Refactoring
+
+- **activity:** verve files from iso exporter use automatic naming (#310) ([2f8bdc0](https://github.com/kschweiger/verve-backend/commit/2f8bdc029e015577ac4a740648116d8fa118df27))
+
 <a name="2.6.0"></a>
 
 ## [2.6.0](https://github.com/kschweiger/verve-backend/compare/2.5.1...2.6.0) (2026-12-12)
