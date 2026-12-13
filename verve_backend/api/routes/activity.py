@@ -632,6 +632,7 @@ def _import_verve_file(
     overwrite_sub_type_id: int | None,
     timezone: ZoneInfo,
     timezone_name: str | None = None,
+    locale: str | None = None,
 ) -> Activity:
     if not file_name.endswith(".json"):
         raise HTTPException(
@@ -658,6 +659,7 @@ def _import_verve_file(
         overwrite_type_id=overwrite_type_id,
         overwrite_sub_type_id=overwrite_sub_type_id,
         timezone_name=timezone_name,
+        locale=locale,
     )
 
     obj_path = f"tracks/{uuid.uuid4()}"
@@ -737,6 +739,7 @@ def create_auto_activity(
             overwrite_sub_type_id=sub_type_id,
             timezone=timezone,
             timezone_name=timezone_name,
+            locale=locale or settings.locale,
         )
     else:
         logger.info("Identified standalone track data")
