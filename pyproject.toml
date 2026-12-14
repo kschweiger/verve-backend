@@ -8,23 +8,23 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "alembic==1.20.1",
   "bcrypt==4.3.0",
-  "boto3==1.44.15",
-  "boto3-stubs[s3]==1.44.15",
+  "boto3==1.44.19",
+  "boto3-stubs[s3]==1.44.19",
   "celery==5.7.0",
   "click==8.5.1",
-  "fastapi[standard]==0.165.0",
+  "fastapi[standard]==0.165.2",
   "geo-track-analyzer==3.1.1",
   "geoalchemy2==0.21.0",
   "gevent==26.9.0",
   "psycopg==3.3.9",
   "pwdlib[argon2]>=0.4.2",
   "pydantic==2.14.4",
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   "pyjwt==2.15.1",
   "pyproj==3.8.0",
   "redis==8.2.0",
   "shapely==2.2.0",
-  "sqlalchemy==2.1.9",
+  "sqlalchemy==2.1.10",
   "sqlmodel==0.0.50",
   "structlog==26.1.0",
   "timezonefinder==9.2.0",
@@ -83,7 +83,7 @@ dev = [
   "plotly>=7.2.0",
   "rich>=15.0.0",
   "seaborn>=0.13.2",
-  "ty>=0.0.115",
+  "ty>=1.2.0",
   { include-group = "test" },
 ]
 test = [
@@ -99,7 +99,7 @@ test = [
 package = true
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.13.11"]
+requires = ["uv_build>=0.13.13,<0.13.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
