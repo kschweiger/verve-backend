@@ -22,7 +22,7 @@ dependencies = [
   "pydantic-settings==2.16.4",
   "pyjwt==2.15.1",
   "pyproj==3.8.0",
-  "redis==8.2.0",
+  "redis==8.2.1",
   "shapely==2.2.0",
   "sqlalchemy==2.1.10",
   "sqlmodel==0.0.50",
