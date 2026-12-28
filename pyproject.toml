@@ -8,11 +8,11 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "alembic==1.20.1",
   "bcrypt==4.3.0",
-  "boto3==1.44.23",
-  "boto3-stubs[s3]==1.44.23",
+  "boto3==1.45.5",
+  "boto3-stubs[s3]==1.45.5",
   "celery==5.7.0",
   "click==8.5.1",
-  "fastapi[standard]==0.168.1",
+  "fastapi[standard]==0.168.3",
   "geo-track-analyzer==3.1.1",
   "geoalchemy2==0.21.0",
   "gevent==26.9.0",
@@ -25,7 +25,7 @@ dependencies = [
   "redis==8.2.1",
   "shapely==2.2.0",
   "sqlalchemy==2.1.10",
-  "sqlmodel==0.0.50",
+  "sqlmodel==0.0.51",
   "structlog==26.1.0",
   "timezonefinder==9.2.0",
   "timezonefinder-data==4.2026.6",
@@ -77,13 +77,13 @@ ignore = [
 
 [dependency-groups]
 dev = [
-  "debugpy>=1.8.22",
+  "debugpy>=1.8.23",
   "matplotlib>=3.11.2",
   "pandas>=2.3.3",
   "plotly>=7.2.0",
   "rich>=15.0.0",
   "seaborn>=0.13.2",
-  "ty>=1.4.0",
+  "ty>=1.5.0",
   { include-group = "test" },
 ]
 test = [
