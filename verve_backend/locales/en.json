@@ -37,6 +37,36 @@
       "night": "Night Fitness Session"
     }
   },
+  "activity_sub_type_name": {
+    "cycling": {
+      "road": {
+        "morning": "Morning Road Ride",
+        "afternoon": "Afternoon Road Ride",
+        "evening": "Evening Road Ride",
+        "night": "Night Road Ride"
+      },
+      "gravel": {
+        "morning": "Morning Gravel Ride",
+        "afternoon": "Afternoon Gravel Ride",
+        "evening": "Evening Gravel Ride",
+        "night": "Night Gravel Ride"
+      },
+      "mountain_bike": {
+        "morning": "Morning Mountain Bike Ride",
+        "afternoon": "Afternoon Mountain Bike Ride",
+        "evening": "Evening Mountain Bike Ride",
+        "night": "Night Mountain Bike Ride"
+      }
+    },
+    "climbing": {
+      "bouldering": {
+        "morning": "Morning Bouldering",
+        "afternoon": "Afternoon Bouldering",
+        "evening": "Evening Bouldering",
+        "night": "Night Bouldering"
+      }
+    }
+  },
   "tag_category": {
     "Workout": "Workout"
   },

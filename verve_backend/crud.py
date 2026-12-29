@@ -148,16 +148,27 @@ def create_activity(
 
     start = to_utc_with_default_timezone(create.start, timezone)
     name = create.name
+    activity_sub_type = (
+        session.get(ActivitySubType, create.sub_type_id)
+        if create.sub_type_id is not None and (name is None or create.meta_data)
+        else None
+    )
     if name is None:
         name = get_activity_name(
-            activity_type.name.lower().replace(" ", "_"),
+            activity_type.name,
             start.astimezone(timezone),
             locale,
+            activity_sub_type=(
+                activity_sub_type.name
+                if activity_sub_type is not None
+                and activity_sub_type.type_id == activity_type.id
+                else None
+            ),
         )
     if create.meta_data:
         validation_result = validate_meta_data(
             activity_type=activity_type,
-            sub_activity_type=session.get(ActivitySubType, create.sub_type_id),
+            sub_activity_type=activity_sub_type,
             data=create.meta_data,
             timezone=timezone,
         )

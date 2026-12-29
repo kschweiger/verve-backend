@@ -810,10 +810,21 @@ def create_auto_activity(
 
         first_point_time = track.track.segments[0].points[0].time
         assert first_point_time is not None
+        activity_sub_type = (
+            session.get(ActivitySubType, activity.sub_type_id)
+            if activity.sub_type_id is not None
+            else None
+        )
         activity.name = get_activity_name(
-            activity_type.name.lower().replace(" ", "_"),
+            activity_type.name,
             first_point_time.astimezone(timezone),
             locale or settings.locale,
+            activity_sub_type=(
+                activity_sub_type.name
+                if activity_sub_type is not None
+                and activity_sub_type.type_id == activity_type.id
+                else None
+            ),
         )
         session.add(activity)
         session.commit()

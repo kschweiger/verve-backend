@@ -57,41 +57,44 @@ def convert_verve_file_to_activity(
     locale: str | None = None,
 ) -> Activity:
     logger.debug("Starting verve file conversion")
-    match crud.get_by_name(
-        session=session, name=data.properties.activity_type, model=ActivityType
-    ):
-        case Ok(_type):
-            activity_type = _type
-            assert activity_type.id is not None
-        case Err(_):
-            raise VerveImportError(
-                f"ActivityType {data.properties.activity_type} not found"
-            )
-    activity_sub_type = None
-    if data.properties.activity_sub_type:
+    if overwrite_type_id is not None:
+        activity_type = session.get(ActivityType, overwrite_type_id)
+    else:
         match crud.get_by_name(
-            session=session,
-            name=data.properties.activity_sub_type,
-            model=ActivitySubType,
+            session=session, name=data.properties.activity_type, model=ActivityType
         ):
-            case Ok(_type):
-                activity_sub_type = _type
-                assert activity_sub_type is not None
+            case Ok(found_type):
+                activity_type = found_type
             case Err(_):
                 raise VerveImportError(
-                    f"ActivitySubType {data.properties.activity_sub_type} not found"
+                    f"ActivityType {data.properties.activity_type} not found"
                 )
+    if activity_type is None or activity_type.id is None:
+        raise VerveImportError(f"ActivityType {overwrite_type_id} not found")
 
-        if activity_sub_type.type_id != activity_type.id:
-            raise VerveImportError(
-                f"ActivitySubType {data.properties.activity_sub_type} does not belong "
-                f"to ActivityType {data.properties.activity_type}"
-            )
-    _type_id = overwrite_type_id if overwrite_type_id is not None else activity_type.id
+    activity_sub_type = None
     if overwrite_sub_type_id is not None:
-        _sub_type_id = overwrite_sub_type_id
-    else:
-        _sub_type_id = activity_sub_type.id if activity_sub_type else None
+        activity_sub_type = session.get(ActivitySubType, overwrite_sub_type_id)
+        if activity_sub_type is None or activity_sub_type.type_id != activity_type.id:
+            raise VerveImportError(
+                f"ActivitySubType {overwrite_sub_type_id} does not belong "
+                f"to ActivityType {activity_type.name}"
+            )
+    elif (
+        data.properties.activity_sub_type
+        and data.properties.activity_type == activity_type.name
+    ):
+        activity_sub_type = session.exec(
+            select(ActivitySubType).where(
+                ActivitySubType.name == data.properties.activity_sub_type,
+                ActivitySubType.type_id == activity_type.id,
+            )
+        ).one_or_none()
+        if activity_sub_type is None:
+            raise VerveImportError(
+                f"ActivitySubType {data.properties.activity_sub_type} not found "
+                f"for ActivityType {activity_type.name}"
+            )
 
     parsed = parse_track(
         file_name="verve.json",
@@ -114,9 +117,10 @@ def convert_verve_file_to_activity(
         first_point_time = track.track.segments[0].points[0].time
         assert first_point_time is not None
         name = get_activity_name(
-            activity_type.name.lower().replace(" ", "_"),
+            activity_type.name,
             first_point_time.astimezone(timezone),
             locale,
+            activity_sub_type=activity_sub_type.name if activity_sub_type else None,
         )
     else:
         name = data.properties.name
@@ -127,8 +131,8 @@ def convert_verve_file_to_activity(
         created_at=datetime.now(UTC),
         name=name,
         description=data.properties.description,
-        type_id=_type_id,
-        sub_type_id=_sub_type_id,
+        type_id=activity_type.id,
+        sub_type_id=activity_sub_type.id if activity_sub_type else None,
         start=to_utc_with_default_timezone(data.properties.start_time, timezone),
         duration=timedelta(seconds=data.properties.duration),
         distance=None,

@@ -50,31 +50,26 @@ def get_time_of_day(timestamp: datetime) -> TimeOfDay:
 
 
 def get_activity_name(
-    activity_type: str, timestamp: datetime, locale: str = "en"
+    activity_type: str,
+    timestamp: datetime,
+    locale: str = "en",
+    *,
+    activity_sub_type: str | None = None,
 ) -> str:
-    """
-    Get localized activity name based on type and time of day.
-
-    Args:
-        activity_type: Type of activity (e.g., "cycling", "foot_sports")
-        timestamp: When the activity occurred
-        locale: Language code (e.g., "en", "de")
-
-    Returns:
-        Localized activity name
-    """
+    """Use the most specific localized name available for the time of day."""
     translations = load_translations(locale)
-    time_of_day = get_time_of_day(timestamp)
+    time_of_day = get_time_of_day(timestamp).value
+    type_key = activity_type.lower().replace(" ", "_")
+    if activity_sub_type is not None:
+        sub_type_key = activity_sub_type.lower().replace(" ", "_")
+        sub_type_names = translations.get("activity_sub_type_name", {}).get(
+            type_key, {}
+        )
+        if name := sub_type_names.get(sub_type_key, {}).get(time_of_day):
+            return name
 
-    # Try to get the specific activity type
     activity_names = translations["activity_name"]
-
-    # First try the specific activity type
-    if activity_type in activity_names:
-        return activity_names[activity_type][time_of_day.value]
-
-    # Fallback to default
-    return activity_names["default"][time_of_day.value]
+    return activity_names.get(type_key, activity_names["default"])[time_of_day]
 
 
 def get_tag_name(

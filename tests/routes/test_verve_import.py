@@ -21,6 +21,8 @@ from verve_backend.core.config import settings
 from verve_backend.core.elevation import get_elevation_converter
 from verve_backend.models import (
     Activity,
+    ActivitySubType,
+    ActivityType,
     RawTrackData,
     SegmentCut,
     SegmentSet,
@@ -498,6 +500,62 @@ def database_snapshot(db: Session, user_id: UUID) -> dict[str, list[dict]]:
         )
         for model in (Activity, RawTrackData, TrackPoint, SegmentSet, SegmentCut)
     }
+
+
+@pytest.mark.parametrize(
+    ("type_override", "sub_type_override", "expected_name"),
+    [
+        pytest.param(None, None, "Rennradfahren am Morgen", id="file-classification"),
+        pytest.param("Cycling", "Gravel", "Graveln am Morgen", id="sub-type-override"),
+        pytest.param("Foot Sports", None, "Lauf am Morgen", id="type-override"),
+    ],
+)
+def test_ios_auto_import_names_the_saved_activity_classification(
+    db: Session,
+    upload_client: TestClient,
+    temp_user_token: str,
+    type_override: str | None,
+    sub_type_override: str | None,
+    expected_name: str,
+) -> None:
+    _, source = read_source("spatial_supplied_stats.json")
+    source["properties"].update(generator="VerveExporteriOS", activitySubType="Road")
+
+    activity_type = db.exec(
+        select(ActivityType).where(ActivityType.name == (type_override or "Cycling"))
+    ).one()
+    sub_type_name = sub_type_override or ("Road" if type_override is None else None)
+    sub_type = (
+        db.exec(
+            select(ActivitySubType).where(
+                ActivitySubType.type_id == activity_type.id,
+                ActivitySubType.name == sub_type_name,
+            )
+        ).one()
+        if sub_type_name is not None
+        else None
+    )
+    params: dict[str, str | int] = {"locale": "de", "timezone_name": "UTC"}
+    if type_override is not None:
+        assert activity_type.id is not None
+        params["type_id"] = activity_type.id
+    if sub_type_override is not None:
+        assert sub_type is not None
+        assert sub_type.id is not None
+        params["sub_type_id"] = sub_type.id
+
+    response = upload_client.post(
+        "/activity/auto/",
+        headers={"Authorization": f"Bearer {temp_user_token}"},
+        params=params,
+        files={"file": ("morning.json", json.dumps(source), "application/json")},
+    )
+
+    assert response.status_code == 200, response.text
+    activity = response.json()
+    assert activity["type_id"] == activity_type.id
+    assert activity["sub_type_id"] == (sub_type.id if sub_type else None)
+    assert activity["name"] == expected_name
 
 
 @pytest.mark.parametrize("upload_path", UPLOAD_PATHS)
