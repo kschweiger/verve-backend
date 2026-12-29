@@ -36,6 +36,48 @@ def test_get_activity_name(act: str, ts: datetime, locale: str, exp: str) -> Non
 
 
 @pytest.mark.parametrize(
+    ("activity_type", "sub_type", "locale", "hour", "expected"),
+    [
+        ("Cycling", "Road", "de", 10, "Rennradfahren am Morgen"),
+        ("Cycling", "Gravel", "de", 10, "Graveln am Morgen"),
+        ("Cycling", "Mountain Bike", "en", 18, "Evening Mountain Bike Ride"),
+        ("Climbing", "Bouldering", "de", 14, "Bouldern am Nachmittag"),
+    ],
+)
+def test_activity_name_uses_localized_sub_type_template(
+    activity_type: str, sub_type: str, locale: str, hour: int, expected: str
+) -> None:
+    assert (
+        get_activity_name(
+            activity_type,
+            datetime(2024, 1, 1, hour),
+            locale,
+            activity_sub_type=sub_type,
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("activity_type", "sub_type", "expected"),
+    [
+        ("Cycling", "Cyclocross", "Fahrt am Morgen"),
+        ("Foot Sports", "Gravel", "Lauf am Morgen"),
+        ("Climbing", "Sport Climbing", "Aktivität am Morgen"),
+    ],
+)
+def test_activity_name_falls_back_without_matching_sub_type_template(
+    activity_type: str, sub_type: str, expected: str
+) -> None:
+    assert (
+        get_activity_name(
+            activity_type, datetime(2024, 1, 1, 10), "de", activity_sub_type=sub_type
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
     ("name", "locale", "data_type", "exp"),
     [
         ("Interval", "en", "tag", "Interval"),

@@ -37,6 +37,36 @@
       "night": "Fitnesstraining in der Nacht"
     }
   },
+  "activity_sub_type_name": {
+    "cycling": {
+      "road": {
+        "morning": "Rennradfahren am Morgen",
+        "afternoon": "Rennradfahren am Nachmittag",
+        "evening": "Rennradfahren am Abend",
+        "night": "Rennradfahren in der Nacht"
+      },
+      "gravel": {
+        "morning": "Graveln am Morgen",
+        "afternoon": "Graveln am Nachmittag",
+        "evening": "Graveln am Abend",
+        "night": "Graveln in der Nacht"
+      },
+      "mountain_bike": {
+        "morning": "Mountainbiken am Morgen",
+        "afternoon": "Mountainbiken am Nachmittag",
+        "evening": "Mountainbiken am Abend",
+        "night": "Mountainbiken in der Nacht"
+      }
+    },
+    "climbing": {
+      "bouldering": {
+        "morning": "Bouldern am Morgen",
+        "afternoon": "Bouldern am Nachmittag",
+        "evening": "Bouldern am Abend",
+        "night": "Bouldern in der Nacht"
+      }
+    }
+  },
   "tag_category": {
     "Workout": "Training"
   },
