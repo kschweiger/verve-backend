@@ -1,4 +1,16 @@
 <!-- insertion marker -->
+<a name="2.7.0"></a>
+
+## [2.7.0](https://github.com/kschweiger/verve-backend/compare/2.6.1...2.7.0) (2027-01-02)
+
+### Features
+
+- **activity:** sub-type specific auto naming (#324) ([a6edee8](https://github.com/kschweiger/verve-backend/commit/a6edee8950d63d80aafdffca7b62cdfcff2e3ed6))
+
+### Bug Fixes
+
+- **statistics:** handle ISO year boundaries in activity grid (#325) ([d1b70d9](https://github.com/kschweiger/verve-backend/commit/d1b70d98a2ce7ca6bd4cb685290072d01b0a2ebd))
+
 <a name="2.6.1"></a>
 
 ## [2.6.1](https://github.com/kschweiger/verve-backend/compare/2.6.0...2.6.1) (2026-12-13)
