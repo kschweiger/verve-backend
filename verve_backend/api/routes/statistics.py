@@ -443,10 +443,8 @@ def _find_grid_start_end(
     """Calculate the start and end date for the activity grid based on the number of
     weeks."""
     start_date = iso_week_date_weeks_ago(weeks_back=weeks, timezone=timezone)
-    today = datetime.now(timezone).date()
-    end_date = datetime.fromisocalendar(
-        year=today.year, week=today.isocalendar().week, day=7
-    ).date()
+    iso_year, iso_week, _ = datetime.now(timezone).isocalendar()
+    end_date = date.fromisocalendar(iso_year, iso_week, 7)
 
     return start_date, end_date
 
