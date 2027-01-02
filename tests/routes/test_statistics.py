@@ -814,6 +814,20 @@ def test_activity_grid_week(model: dict, match_exp: str) -> None:
         ("2026-06-13", 0, date(2026, 6, 8), date(2026, 6, 14)),
         ("2026-06-13", 1, date(2026, 6, 1), date(2026, 6, 14)),
         ("2026-06-13", 53, date(2025, 6, 2), date(2026, 6, 14)),
+        pytest.param(
+            "2027-01-02",
+            1,
+            date(2026, 12, 21),
+            date(2027, 1, 3),
+            id="january-in-previous-iso-year",
+        ),
+        pytest.param(
+            "2025-12-30",
+            1,
+            date(2025, 12, 22),
+            date(2026, 1, 4),
+            id="december-in-next-iso-year",
+        ),
     ],
 )
 def test_find_grid_start_end(
@@ -827,6 +841,29 @@ def test_find_grid_start_end(
 
     assert start.isoweekday() == 1
     assert end.isoweekday() == 7
+
+
+@pytest.mark.parametrize("years_ahead", range(1, 6))
+@pytest.mark.parametrize(
+    ("month", "day"),
+    [
+        pytest.param(1, 1, id="new-years-day"),
+        pytest.param(12, 31, id="new-years-eve"),
+    ],
+)
+def test_activity_grid_dates_at_future_year_boundaries(
+    years_ahead: int, month: int, day: int
+) -> None:
+    timezone = ZoneInfo("Europe/Berlin")
+    today = date(datetime.now(timezone).year + years_ahead, month, day)
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+
+    with freeze_time(today):
+        start, end = _find_grid_start_end(1, timezone)
+
+    assert start == monday - timedelta(weeks=1)
+    assert end == sunday
 
 
 @freeze_time("2025-02-01")
